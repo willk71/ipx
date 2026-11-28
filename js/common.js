@@ -1393,7 +1393,8 @@ function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
             courts: new Set(ov.courts.map(String).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))),
             startTime: startIso,
             endTime: endIso,
-            queueText: ''
+            queueText: '',
+            players: new Map()
           };
         }
       }

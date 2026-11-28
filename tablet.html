@@ -45,7 +45,7 @@
     </div>
   </main>
 
-  <script src="js/common.js?v=2.3.38"></script>
+  <script src="js/common.js?v=2.3.39"></script>
   <script>
     function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -77,6 +77,10 @@
         const targetTime = new Date(now.getTime() + lookaheadMinutes * 60 * 1000);
 
         applyDynamicTheme(targetTime);
+
+        const nyTimeStr = targetTime.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: false });
+        const [nyH, nyM] = nyTimeStr.split(':').map(Number);
+        const currentMinutes = (nyH || 0) * 60 + (nyM || 0);
 
         const isRunningAtTarget = (startIso, endIso) => {
           if (!startIso || !endIso) return false;
@@ -150,6 +154,12 @@
             const currentStatus = eventMap[key].players.get(formattedName);
             eventMap[key].players.set(formattedName, currentStatus || isChecked);
           }
+        });
+
+        // Apply Push Live court assignments before queue filtering (same path as index.html TV boards)
+        applyCourtOverrides(eventMap, data.courtOverrides || [], currentMinutes);
+        Object.values(eventMap).forEach(ev => {
+          if (!ev.players) ev.players = new Map();
         });
 
         // Tablet ID mapping for filtering sessions

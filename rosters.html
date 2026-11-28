@@ -38,7 +38,7 @@
     </div>
   </footer>
 
-  <script src="js/common.js?v=2.3.38"></script>
+  <script src="js/common.js?v=2.3.39"></script>
   <script>
     function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -82,6 +82,10 @@
         document.getElementById('target-mode-pill').textContent = isPreview 
           ? `Target: ${targetTimeString}` 
           : 'Target: Live';
+
+        const nyTimeStr = targetTime.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: false });
+        const [nyH, nyM] = nyTimeStr.split(':').map(Number);
+        const currentMinutes = (nyH || 0) * 60 + (nyM || 0);
 
         const isRunningAtTarget = (startIso, endIso) => {
           if (!startIso || !endIso) return false;
@@ -180,7 +184,11 @@
           }
         });
 
+        // Apply Push Live court assignments (same path as index.html TV boards)
+        applyCourtOverrides(eventMap, data.courtOverrides || [], currentMinutes);
+
         Object.values(eventMap).forEach(ev => {
+          if (!ev.players) ev.players = new Map();
           const courtsLabel = formatCourtsLabel(ev.courts, 'rosters');
           const sortedPlayers = Array.from(ev.players.entries())
             .map(([name, checkedIn]) => ({ name, checkedIn }))
