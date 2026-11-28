@@ -265,10 +265,13 @@ export default {
             metadata: { lastUpdated: nowIso }
           });
 
-          // Invalidate default cache so next schedule fetch picks up overrides instantly
+          // Invalidate schedule caches so next fetch picks up overrides instantly
           try {
-            const scheduleCacheKey = new Request(new URL('/api/schedule', url.origin));
-            await caches.default.delete(scheduleCacheKey);
+            const cache = caches.default;
+            await Promise.all([
+              cache.delete(new Request(new URL('/api/schedule', url.origin))),
+              cache.delete(new Request(new URL('/data/schedule.json', url.origin)))
+            ]);
           } catch (_) {}
 
           return new Response(
@@ -377,6 +380,31 @@ export default {
                       return;
                     }
 
+                    // Determine session end time to prevent overrides from persisting beyond their session window
+                    let endIso = String(man.endTime || '').trim();
+                    let endStr = '';
+                    if (endIso && endIso.includes('T')) {
+                      endStr = endIso.split('T')[1].substring(0, 5);
+                    } else {
+                      const matchEv = (scheduleObj.events || []).find(ev => {
+                        const evId = String(ev.eventId || '').trim();
+                        const evStart = String(ev.startTime || '').trim();
+                        return eId && (evId === eId || evId.startsWith(`${eId}_`)) && (!sTime || evStart === sTime);
+                      });
+                      if (matchEv && matchEv.endTime && matchEv.endTime.includes('T')) {
+                        endIso = matchEv.endTime;
+                        endStr = endIso.split('T')[1].substring(0, 5);
+                      } else if (sTime && sTime.includes('T')) {
+                        const parts = sTime.split('T')[1].substring(0, 5).split(':').map(Number);
+                        const endMin = (parts[0] || 0) * 60 + (parts[1] || 0) + 120;
+                        const h = Math.floor(endMin / 60) % 24;
+                        const m = endMin % 60;
+                        endStr = `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}`;
+                        endIso = `${sTime.split('T')[0]}T${endStr}:00`;
+                      }
+                    }
+
+                    const tierMatched = {};
                     (scheduleObj.events || []).forEach(ev => {
                       const evId = String(ev.eventId || '').trim();
                       const evStart = String(ev.startTime || '').trim();
@@ -387,46 +415,44 @@ export default {
                         for (const [tier, courts] of Object.entries(allocs)) {
                           const slug = groupSlugs[tier] || '';
                           const isTierMatch = (slug && evId.endsWith(`_${slug}`)) || matchesTierStrict(ev.title, tier);
-                          if (isTierMatch && Array.isArray(courts)) {
+                          if (isTierMatch && Array.isArray(courts) && courts.length > 0) {
                             ev.courts = courts.map(c => `Court ${c}`);
                             ev.manualOverride = true;
+                            tierMatched[tier] = true;
                           }
                         }
                       }
                     });
 
-                    // Determine session end time to prevent overrides from persisting beyond their session window
-                    let endStr = '';
-                    if (man.endTime && man.endTime.includes('T')) {
-                      endStr = man.endTime.split('T')[1].substring(0, 5);
-                    } else {
-                      const matchEv = (scheduleObj.events || []).find(ev => {
-                        const evId = String(ev.eventId || '').trim();
-                        const evStart = String(ev.startTime || '').trim();
-                        return eId && (evId === eId || evId.startsWith(`${eId}_`)) && (!sTime || evStart === sTime);
-                      });
-                      if (matchEv && matchEv.endTime && matchEv.endTime.includes('T')) {
-                        endStr = matchEv.endTime.split('T')[1].substring(0, 5);
-                      } else if (sTime && sTime.includes('T')) {
-                        const parts = sTime.split('T')[1].substring(0, 5).split(':').map(Number);
-                        const endMin = (parts[0] || 0) * 60 + (parts[1] || 0) + 120;
-                        const h = Math.floor(endMin / 60) % 24;
-                        const m = endMin % 60;
-                        endStr = `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}`;
-                      }
+                    if (!Array.isArray(scheduleObj.events)) {
+                      scheduleObj.events = [];
                     }
-
                     if (!Array.isArray(scheduleObj.courtOverrides)) {
                       scheduleObj.courtOverrides = [];
                     }
+
                     for (const [tier, courts] of Object.entries(allocs)) {
-                      if (Array.isArray(courts) && courts.length > 0) {
-                        scheduleObj.courtOverrides.push({
-                          match: tier,
-                          date: manDate,
-                          start: sTime && sTime.includes('T') ? sTime.split('T')[1].substring(0, 5) : '',
-                          end: endStr,
-                          courts: courts
+                      if (!Array.isArray(courts) || courts.length === 0) continue;
+
+                      scheduleObj.courtOverrides.push({
+                        match: tier,
+                        date: manDate,
+                        start: sTime && sTime.includes('T') ? sTime.split('T')[1].substring(0, 5) : '',
+                        end: endStr,
+                        courts: courts
+                      });
+
+                      // No registrations for this tier: still emit a session so boards show the courts.
+                      if (!tierMatched[tier] && sTime && endIso) {
+                        const slug = groupSlugs[tier] || tier.toLowerCase().replace(/[^a-z0-9]+/g, '');
+                        scheduleObj.events.push({
+                          eventId: eId ? `${eId}_${slug}` : `manual_${slug}_${sTime}`,
+                          title: `Open Play - ${tier}`,
+                          startTime: sTime,
+                          endTime: endIso,
+                          courts: courts.map(c => `Court ${c}`),
+                          manualOverride: true,
+                          syntheticEmptyTier: true
                         });
                       }
                     }
