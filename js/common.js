@@ -1361,25 +1361,39 @@ function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
         }
       });
 
-      // If this is a standalone manual tier (e.g. Drilling, Clinic, Novice/Beginner) and no existing event matched it,
-      // dynamically create a session entry in eventMap so it displays on the screens!
+      // If staff assigned courts to a tier with no registered players / matching event,
+      // synthesize a session so TV/rosters/tablets still show those courts.
       if (!matchedAny && ov.match) {
         const cleanMatch = ov.match.toLowerCase().trim();
-        if (['drilling', 'clinic', 'novice / beginner', 'novice/beginner', 'novice', 'beginner'].includes(cleanMatch)) {
-          let displayTitle = ov.match.trim();
-          if (cleanMatch === 'novice/beginner' || cleanMatch === 'novice / beginner' || cleanMatch === 'novice' || cleanMatch === 'beginner') {
-            displayTitle = 'Novice / Beginner';
-          } else if (cleanMatch === 'drilling') {
-            displayTitle = 'Drilling';
-          } else if (cleanMatch === 'clinic') {
-            displayTitle = 'Clinic';
-          }
-
+        const displayTitles = {
+          'advanced': 'Advanced',
+          'adv': 'Advanced',
+          'high intermediate': 'High Intermediate',
+          'high intermediate+': 'High Intermediate',
+          'high int': 'High Intermediate',
+          'high int+': 'High Intermediate',
+          'intermediate': 'Intermediate',
+          'intermediate+': 'Intermediate',
+          'int': 'Intermediate',
+          'int+': 'Intermediate',
+          'advanced beginner': 'Advanced Beginner',
+          'adv beg': 'Advanced Beginner',
+          'advbeg': 'Advanced Beginner',
+          'novice / beginner': 'Novice / Beginner',
+          'novice/beginner': 'Novice / Beginner',
+          'novice': 'Novice / Beginner',
+          'beginner': 'Novice / Beginner',
+          'drilling': 'Drilling',
+          'drill': 'Drilling',
+          'clinic': 'Clinic',
+          'clinics': 'Clinic'
+        };
+        const displayTitle = displayTitles[cleanMatch] || ov.match.trim();
+        if (displayTitle) {
           const sMin = parseMinutes(ov.start);
           let eMin = parseMinutes(ov.end);
           if (eMin === 0) eMin = sMin > 0 ? (sMin + 120) : (24 * 60);
 
-          const todayIso = new Date().toISOString().substring(0, 10);
           const sHour = Math.floor(sMin / 60);
           const sMinute = sMin % 60;
           const eHour = Math.floor(eMin / 60) % 24;
@@ -1387,7 +1401,7 @@ function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
           const startIso = `${todayIso}T${sHour < 10 ? '0' : ''}${sHour}:${sMinute < 10 ? '0' : ''}${sMinute}:00`;
           const endIso = `${todayIso}T${eHour < 10 ? '0' : ''}${eHour}:${eMinute < 10 ? '0' : ''}${eMinute}:00`;
 
-          const key = `override_${cleanMatch.replace(/[^a-z0-9]/g, '_')}`;
+          const key = `override_${cleanMatch.replace(/[^a-z0-9]+/g, '_')}`;
           eventMap[key] = {
             title: displayTitle,
             courts: new Set(ov.courts.map(String).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))),
