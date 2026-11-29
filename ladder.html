@@ -80,7 +80,8 @@
     select, button, input {
       font: inherit;
     }
-    #session-select {
+    #session-select,
+    #board-select {
       width: 100%;
       padding: 14px 12px;
       border-radius: 10px;
@@ -274,9 +275,20 @@
       <div id="period-pill" class="period-pill">Period: —</div>
     </div>
     <div class="links">
-      <a href="ladder/standings.html">TV Standings →</a>
+      <a id="standings-link" href="ladder/standings.html">TV Standings →</a>
     </div>
   </header>
+
+  <section class="panel">
+    <label class="field-label" for="board-select">Ladder board <span style="color:var(--danger)">*</span></label>
+    <select id="board-select" required>
+      <option value="">Select board…</option>
+      <option value="4.0+">4.0+</option>
+      <option value="3.75">3.75</option>
+      <option value="3.5">3.5</option>
+    </select>
+    <div class="hint">Required — match counts only on the selected board.</div>
+  </section>
 
   <section class="panel">
     <label class="field-label" for="session-select">Session</label>
@@ -284,6 +296,12 @@
       <option value="">Loading sessions…</option>
     </select>
     <div class="hint" id="session-hint">Any peak-time Open Play session (5pm+, not lunch/afternoon/early/coached).</div>
+  </section>
+
+  <section class="panel">
+    <label class="field-label" for="pin-input">Tablet PIN</label>
+    <input type="password" id="pin-input" inputmode="numeric" autocomplete="off" placeholder="Staff PIN" style="width:100%;padding:14px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:1.15rem;font-weight:700;letter-spacing:0.12em;" />
+    <div class="hint">Required to submit. Stored on this tablet only for this browser session.</div>
   </section>
 
   <section class="panel">
@@ -342,6 +360,7 @@
 
   <script>
     const EDGE_BASE = 'https://ipx-sync-pinger.willkang71.workers.dev';
+    const PIN_STORAGE_KEY = 'ipx_ladder_tablet_pin';
 
     let sessions = [];
     let activeSession = null;
@@ -354,6 +373,36 @@
       el.className = 'toast show' + (kind ? ' ' + kind : '');
       clearTimeout(toast._t);
       toast._t = setTimeout(() => { el.className = 'toast'; }, 3200);
+    }
+
+    function selectedBoard() {
+      return (document.getElementById('board-select').value || '').trim();
+    }
+
+    function updateStandingsLink() {
+      const board = selectedBoard();
+      const link = document.getElementById('standings-link');
+      link.href = board
+        ? `ladder/standings.html?board=${encodeURIComponent(board)}`
+        : 'ladder/standings.html';
+    }
+
+    function getPin() {
+      return (document.getElementById('pin-input').value || '').trim();
+    }
+
+    function rememberPin() {
+      try {
+        const pin = getPin();
+        if (pin) sessionStorage.setItem(PIN_STORAGE_KEY, pin);
+      } catch (_) {}
+    }
+
+    function restorePin() {
+      try {
+        const saved = sessionStorage.getItem(PIN_STORAGE_KEY);
+        if (saved) document.getElementById('pin-input').value = saved;
+      } catch (_) {}
     }
 
     async function api(path, opts) {
@@ -534,6 +583,10 @@
       }
     }
 
+    document.getElementById('board-select').addEventListener('change', () => {
+      updateStandingsLink();
+    });
+
     document.getElementById('session-select').addEventListener('change', (e) => {
       activeSession = sessions.find((s) => s.sessionKey === e.target.value) || null;
       teamA = [null, null];
@@ -542,10 +595,27 @@
       renderRoster();
     });
 
+    document.getElementById('pin-input').addEventListener('change', rememberPin);
+    document.getElementById('pin-input').addEventListener('blur', rememberPin);
+
     document.getElementById('btn-reset').addEventListener('click', () => clearForm(false));
 
     document.getElementById('btn-submit').addEventListener('click', async () => {
       const btn = document.getElementById('btn-submit');
+      const board = selectedBoard();
+      if (!board) {
+        toast('Select a ladder board', 'err');
+        return;
+      }
+      const pin = getPin();
+      if (!pin) {
+        toast('Enter tablet PIN', 'err');
+        return;
+      }
+      if (!activeSession) {
+        toast('Select a session', 'err');
+        return;
+      }
       if (selectedIds().size !== 4) {
         toast('Pick four players', 'err');
         return;
@@ -561,15 +631,17 @@
         toast('Enter at least one game score', 'err');
         return;
       }
+      rememberPin();
       btn.disabled = true;
       const prev = btn.textContent;
       btn.textContent = 'Submitting…';
       try {
         const payload = {
-          sessionKey: activeSession ? activeSession.sessionKey : '',
-          eventId: activeSession ? activeSession.eventId : '',
-          sessionTitle: activeSession ? activeSession.title : 'Open Play',
-          startTime: activeSession ? activeSession.startTime : '',
+          board,
+          sessionKey: activeSession.sessionKey,
+          eventId: activeSession.eventId,
+          sessionTitle: activeSession.title,
+          startTime: activeSession.startTime,
           teamA: teamA,
           teamB: teamB,
           games,
@@ -577,12 +649,15 @@
         };
         const result = await api('/api/ladder', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Ladder-Pin': pin
+          },
           body: JSON.stringify(payload)
         });
         if (!result.success) throw new Error(result.error || 'Submit failed');
         const winner = result.match.matchWinner === 'a' ? 'Team A' : 'Team B';
-        toast(`Saved · ${winner} wins · standings updated`, 'ok');
+        toast(`Saved · ${board} · ${winner} wins · standings updated`, 'ok');
         clearForm(true);
       } catch (err) {
         toast(err.message || 'Submit failed', 'err');
@@ -592,6 +667,8 @@
       }
     });
 
+    restorePin();
+    updateStandingsLink();
     renderSlots();
     loadSessions();
     setInterval(loadSessions, 60000);

@@ -1,5 +1,4 @@
-const AUTH_COOKIE = 'ipx_staff_token';
-const VALID_TOKEN = 'c55f0253dcb8aa5fccdb111785e5e38158cad6568778efb0d06b46c40e3d781a'; // SHA-256 of 'ipxstaff'
+import { verifyStaffAuth } from '../lib/staff-auth.js';
 
 export async function onRequest(context) {
   const url = new URL(context.request.url);
@@ -7,16 +6,8 @@ export async function onRequest(context) {
   const host = url.hostname.toLowerCase();
   const isStaffHost = host.startsWith('staff.');
 
-  // Check auth credentials via Cloudflare Zero Trust (Google Workspace), verified cookie, or token hash
-  const cfAccessEmail = (context.request.headers.get('Cf-Access-Authenticated-User-Email') || '').toLowerCase();
-  const isCfAccessAuthed = cfAccessEmail.endsWith('@indoorpickleballx.com');
-
-  const cookieHeader = context.request.headers.get('Cookie') || '';
-  const authHeader = context.request.headers.get('Authorization') || '';
-  const hasAuthCookie = cookieHeader.includes(`${AUTH_COOKIE}=${VALID_TOKEN}`);
-  const hasAuthHeader = authHeader === `Bearer ${VALID_TOKEN}`;
-  const hasAuthQuery = url.searchParams.get('auth') === VALID_TOKEN;
-  const isAuthed = isCfAccessAuthed || hasAuthCookie || hasAuthQuery || hasAuthHeader;
+  const staffAuth = verifyStaffAuth(context.request, context.env);
+  const isAuthed = staffAuth.ok;
 
   // Protect sensitive staff data & guest rosters: require authentication
   if (
@@ -29,7 +20,7 @@ export async function onRequest(context) {
   ) {
     if (!isAuthed) {
       if (path.startsWith('/api/')) {
-        return new Response(JSON.stringify({ error: 'Unauthorized: Staff authentication required.' }), {
+        return new Response(JSON.stringify({ error: staffAuth.error || 'Unauthorized: Staff authentication required.' }), {
           status: 401,
           headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
         });

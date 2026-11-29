@@ -73,13 +73,58 @@
       margin-bottom: 1.2vh;
       font-weight: 600;
     }
+    .boards {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      gap: 1.2vw;
+    }
+    .boards.single {
+      grid-template-columns: 1fr;
+    }
+    .boards.triple {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    @media (max-width: 900px) {
+      .boards.triple {
+        grid-template-columns: 1fr;
+        overflow: auto;
+      }
+      html, body { overflow: auto; }
+    }
+    .board-col {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+    }
+    .board-head {
+      flex-shrink: 0;
+      padding: 1.1vh 1vw;
+      border-bottom: 1px solid var(--line);
+      background: #101825;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.8vw;
+    }
+    .board-head h2 {
+      font-size: clamp(1.1rem, 1.8vw, 1.7rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .board-head .count {
+      color: var(--muted);
+      font-size: clamp(0.8rem, 1.1vw, 1rem);
+      font-weight: 700;
+    }
     .table-wrap {
       flex: 1;
       min-height: 0;
       overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      background: rgba(0, 0, 0, 0.25);
     }
     table {
       width: 100%;
@@ -89,26 +134,34 @@
     thead th {
       position: sticky;
       top: 0;
-      background: #101825;
+      background: #0c121c;
       color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      font-size: clamp(0.75rem, 1.1vw, 1rem);
+      font-size: clamp(0.65rem, 0.95vw, 0.9rem);
       font-weight: 800;
-      padding: 1.2vh 1vw;
+      padding: 1vh 0.7vw;
       text-align: left;
       border-bottom: 1px solid var(--line);
     }
     th.num, td.num { text-align: center; }
-    th.pts, td.pts { text-align: right; padding-right: 1.5vw; }
+    th.pts, td.pts { text-align: right; padding-right: 1vw; }
     tbody td {
-      padding: 1.35vh 1vw;
-      font-size: clamp(1.15rem, 2.1vw, 2.2rem);
+      padding: 1.05vh 0.7vw;
+      font-size: clamp(0.95rem, 1.5vw, 1.65rem);
       font-weight: 700;
       border-bottom: 1px solid rgba(255,255,255,0.05);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .boards.single tbody td {
+      font-size: clamp(1.15rem, 2.1vw, 2.2rem);
+      padding: 1.35vh 1vw;
+    }
+    .boards.single thead th {
+      font-size: clamp(0.75rem, 1.1vw, 1rem);
+      padding: 1.2vh 1vw;
     }
     tbody tr:nth-child(odd) { background: var(--row); }
     tbody tr:nth-child(even) { background: var(--row-alt); }
@@ -117,13 +170,12 @@
     tbody tr.rank-3 td.rank { color: var(--accent); }
     td.rank {
       font-variant-numeric: tabular-nums;
-      width: 4.5vw;
-      min-width: 48px;
+      width: 3.2em;
     }
-    td.name { width: 36%; }
+    td.name { width: 42%; }
     td.form {
-      font-size: clamp(0.95rem, 1.4vw, 1.35rem);
-      letter-spacing: 0.12em;
+      font-size: 0.85em;
+      letter-spacing: 0.1em;
       color: var(--muted);
       font-weight: 800;
     }
@@ -135,10 +187,10 @@
       font-variant-numeric: tabular-nums;
     }
     .empty {
-      padding: 8vh 2vw;
+      padding: 6vh 1.5vw;
       text-align: center;
       color: var(--muted);
-      font-size: clamp(1.2rem, 2vw, 1.8rem);
+      font-size: clamp(1rem, 1.5vw, 1.4rem);
       font-weight: 700;
     }
     footer {
@@ -160,16 +212,14 @@
 </head>
 <body>
   <header>
-    <div class="brand">IPX <span>Open Play</span> Ladder</div>
+    <div class="brand" id="brand">IPX <span>Open Play</span> Ladder</div>
     <div class="meta" id="meta">
       Loading standings…
     </div>
   </header>
   <main>
     <div class="scoring">+3 match win · +1 per game won · first to 11, win by 2 · resets every other Sunday</div>
-    <div class="table-wrap" id="table-wrap">
-      <div class="empty">Loading…</div>
-    </div>
+    <div class="boards" id="boards"></div>
   </main>
   <footer>
     <div id="refresh-line">Auto-refresh 20s</div>
@@ -179,12 +229,24 @@
   <script>
     const EDGE_BASE = 'https://ipx-sync-pinger.willkang71.workers.dev';
     const REFRESH_MS = 20000;
+    const BOARD_ORDER = ['4.0+', '3.75', '3.5'];
 
-    async function fetchStandings() {
+    function boardFromQuery() {
+      const raw = new URLSearchParams(location.search).get('board');
+      if (!raw) return null;
+      try {
+        return decodeURIComponent(raw).trim();
+      } catch (_) {
+        return String(raw).trim();
+      }
+    }
+
+    async function fetchStandings(board) {
       const bust = `_t=${Date.now()}`;
+      const q = board ? `action=standings&board=${encodeURIComponent(board)}&${bust}` : `action=standings&${bust}`;
       const urls = [
-        `${EDGE_BASE}/api/ladder?action=standings&${bust}`,
-        `/api/ladder?action=standings&${bust}`
+        `${EDGE_BASE}/api/ladder?${q}`,
+        `/api/ladder?${q}`
       ];
       for (const u of urls) {
         try {
@@ -203,48 +265,6 @@
       }).join('');
     }
 
-    function render(data) {
-      const period = data.period || {};
-      const standings = data.standings || [];
-      const meta = document.getElementById('meta');
-      meta.innerHTML =
-        `<div><strong>Period</strong> ${period.periodStart || '—'} → ${period.periodEnd || '—'}</div>` +
-        `<div>Next reset <strong>${period.nextResetSunday || '—'}</strong> · ${data.matchCount || 0} matches</div>`;
-
-      const wrap = document.getElementById('table-wrap');
-      if (!standings.length) {
-        wrap.innerHTML = '<div class="empty">No matches this period yet — results appear after tablet submit.</div>';
-        return;
-      }
-
-      const rows = standings.map((s, i) => {
-        const rank = i + 1;
-        const cls = rank <= 3 ? `rank-${rank}` : '';
-        return `<tr class="${cls}">
-          <td class="rank num">${rank}</td>
-          <td class="name">${escapeHtml(s.name)}</td>
-          <td class="num">${s.matchWins || 0}-${s.matchLosses || 0}</td>
-          <td class="num">${s.gamesWon || 0}</td>
-          <td class="form">${formHtml(s.form)}</td>
-          <td class="pts">${s.points || 0}</td>
-        </tr>`;
-      }).join('');
-
-      wrap.innerHTML = `<table>
-        <thead>
-          <tr>
-            <th class="num">#</th>
-            <th>Player</th>
-            <th class="num">W-L</th>
-            <th class="num">Games</th>
-            <th>Form</th>
-            <th class="pts">Pts</th>
-          </tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>`;
-    }
-
     function escapeHtml(str) {
       return String(str || '')
         .replace(/&/g, '&amp;')
@@ -253,15 +273,99 @@
         .replace(/"/g, '&quot;');
     }
 
+    function tableHtml(standings, compact) {
+      if (!standings.length) {
+        return '<div class="empty">No matches this period yet.</div>';
+      }
+      const showForm = !compact;
+      const rows = standings.map((s, i) => {
+        const rank = i + 1;
+        const cls = rank <= 3 ? `rank-${rank}` : '';
+        return `<tr class="${cls}">
+          <td class="rank num">${rank}</td>
+          <td class="name">${escapeHtml(s.name)}</td>
+          <td class="num">${s.matchWins || 0}-${s.matchLosses || 0}</td>
+          <td class="num">${s.gamesWon || 0}</td>
+          ${showForm ? `<td class="form">${formHtml(s.form)}</td>` : ''}
+          <td class="pts">${s.points || 0}</td>
+        </tr>`;
+      }).join('');
+      return `<div class="table-wrap"><table>
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>Player</th>
+            <th class="num">W-L</th>
+            <th class="num">G</th>
+            ${showForm ? '<th>Form</th>' : ''}
+            <th class="pts">Pts</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
+    }
+
+    function normalizeBoards(data, focusBoard) {
+      if (focusBoard) {
+        return [{
+          board: data.board || focusBoard,
+          boardLabel: data.boardLabel || data.board || focusBoard,
+          standings: data.standings || [],
+          matchCount: data.matchCount || 0,
+          period: data.period
+        }];
+      }
+      const list = Array.isArray(data.boards) ? data.boards.slice() : [];
+      list.sort((a, b) => {
+        const ia = BOARD_ORDER.indexOf(a.board);
+        const ib = BOARD_ORDER.indexOf(b.board);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+      return list;
+    }
+
+    function render(data, focusBoard) {
+      const boards = normalizeBoards(data, focusBoard);
+      const period = (boards[0] && boards[0].period) || data.period || {};
+      const brand = document.getElementById('brand');
+      if (focusBoard) {
+        brand.innerHTML = `IPX <span>${escapeHtml(focusBoard)}</span> Ladder`;
+        document.title = `${focusBoard} Ladder Standings — IPX`;
+      } else {
+        brand.innerHTML = `IPX <span>Open Play</span> Ladder`;
+        document.title = 'Open Play Ladder Standings — IPX';
+      }
+
+      const totalMatches = boards.reduce((n, b) => n + (b.matchCount || 0), 0);
+      document.getElementById('meta').innerHTML =
+        `<div><strong>Period</strong> ${period.periodStart || '—'} → ${period.periodEnd || '—'}</div>` +
+        `<div>Next reset <strong>${period.nextResetSunday || '—'}</strong> · ${totalMatches} matches</div>`;
+
+      const root = document.getElementById('boards');
+      const multi = boards.length > 1;
+      root.className = 'boards ' + (multi ? 'triple' : 'single');
+      root.innerHTML = boards.map((b) => {
+        const label = b.boardLabel || b.board || 'Board';
+        return `<section class="board-col">
+          <div class="board-head">
+            <h2>${escapeHtml(label)}</h2>
+            <div class="count">${b.matchCount || 0} matches</div>
+          </div>
+          ${tableHtml(b.standings || [], multi)}
+        </section>`;
+      }).join('');
+    }
+
     async function refresh() {
+      const focusBoard = boardFromQuery();
       try {
-        const data = await fetchStandings();
-        render(data);
+        const data = await fetchStandings(focusBoard);
+        render(data, focusBoard);
         const now = new Date();
         document.getElementById('refresh-line').textContent =
           `Updated ${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · auto-refresh 20s`;
       } catch (err) {
-        document.getElementById('table-wrap').innerHTML =
+        document.getElementById('boards').innerHTML =
           `<div class="empty">${escapeHtml(err.message || 'Error loading standings')}</div>`;
       }
     }
