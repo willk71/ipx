@@ -1,8 +1,7 @@
 // Cloudflare Pages Function: /api/cr-guest-registrations
 // On-demand fetch of today's event registrations from CourtReserve (Protected with Staff Auth).
 
-const AUTH_COOKIE = 'ipx_staff_token';
-const VALID_TOKEN = 'c55f0253dcb8aa5fccdb111785e5e38158cad6568778efb0d06b46c40e3d781a'; // SHA-256 of 'ipxstaff'
+import { verifyStaffAuth } from '../../lib/staff-auth.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -19,23 +18,12 @@ export async function onRequest(context) {
     return new Response(null, { headers: corsHeaders });
   }
 
-  // Verify staff authentication (Cloudflare Zero Trust Google Workspace, cookie, or token hash)
-  const cfAccessEmail = (request.headers.get('Cf-Access-Authenticated-User-Email') || '').toLowerCase();
-  const isCfAccessAuthed = cfAccessEmail.endsWith('@indoorpickleballx.com');
-
-  const cookieHeader = request.headers.get('Cookie') || '';
-  const authHeader = request.headers.get('Authorization') || '';
-  const isAuthed =
-    isCfAccessAuthed ||
-    cookieHeader.includes(`${AUTH_COOKIE}=${VALID_TOKEN}`) ||
-    authHeader === `Bearer ${VALID_TOKEN}` ||
-    url.searchParams.get('auth') === VALID_TOKEN;
-
-  if (!isAuthed) {
-    return new Response(
-      JSON.stringify({ error: 'Unauthorized: Staff authentication required via @indoorpickleballx.com or staff session.' }),
-      { status: 401, headers: corsHeaders }
-    );
+  const staffAuth = verifyStaffAuth(request, env);
+  if (!staffAuth.ok) {
+    return new Response(JSON.stringify({ error: staffAuth.error }), {
+      status: 401,
+      headers: corsHeaders
+    });
   }
 
   // Check KV cache first
