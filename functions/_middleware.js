@@ -6,7 +6,7 @@ export async function onRequest(context) {
   const host = url.hostname.toLowerCase();
   const isStaffHost = host.startsWith('staff.');
 
-  const staffAuth = verifyStaffAuth(context.request, context.env);
+  const staffAuth = await verifyStaffAuth(context.request, context.env);
   const isAuthed = staffAuth.ok;
 
   // Protect sensitive staff data & guest rosters: require authentication
@@ -22,7 +22,7 @@ export async function onRequest(context) {
       if (path.startsWith('/api/')) {
         return new Response(JSON.stringify({ error: staffAuth.error || 'Unauthorized: Staff authentication required.' }), {
           status: 401,
-          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' }
+          headers: { 'Content-Type': 'application/json; charset=utf-8' }
         });
       }
       if (isStaffHost) {

@@ -234,11 +234,19 @@
     function boardFromQuery() {
       const raw = new URLSearchParams(location.search).get('board');
       if (!raw) return null;
+      let s;
       try {
-        return decodeURIComponent(raw).trim();
+        s = decodeURIComponent(raw).trim();
       } catch (_) {
-        return String(raw).trim();
+        s = String(raw).trim();
       }
+      // Unencoded "+" in query strings becomes a space → "4.0 " (same as parseBoard).
+      if (/^4\.0\s*$/i.test(s) || /^4\.0\s*\+$/i.test(s) || s === '4' || s === '4_0_plus') {
+        return '4.0+';
+      }
+      if (s === '375') return '3.75';
+      if (s === '35') return '3.5';
+      return s;
     }
 
     async function fetchStandings(board) {

@@ -1167,14 +1167,12 @@
       }
 
       const token = getStaffAuthToken();
-      const authParam = token ? `&auth=${encodeURIComponent(token)}` : '';
       const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
 
+      // Same-origin first (staff APIs are same-origin only; Bearer/cookie carry auth).
       const endpoints = [
-        `${EDGE_BASE}/api/event-guests?date=${dateVal}${authParam}&_t=${Date.now()}`,
-        `/api/event-guests?date=${dateVal}${authParam}&_t=${Date.now()}`,
-        `${EDGE_BASE}/api/cr-guest-registrations?date=${dateVal}${authParam}&_t=${Date.now()}`,
-        `/api/cr-guest-registrations?date=${dateVal}${authParam}&_t=${Date.now()}`
+        `/api/event-guests?date=${dateVal}&_t=${Date.now()}`,
+        `/api/cr-guest-registrations?date=${dateVal}&_t=${Date.now()}`
       ];
 
       let data = null;

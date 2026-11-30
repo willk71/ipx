@@ -4,3 +4,12 @@ compatibility_date = "2024-10-01"
 
 [triggers]
 crons = ["*/3 * * * *"]
+
+# One Durable Object instance per ladder board (idFromName = board slug).
+[[durable_objects.bindings]]
+name = "LADDER_BOARD"
+class_name = "LadderBoard"
+
+[[migrations]]
+tag = "v1-ladder-board"
+new_classes = ["LadderBoard"]

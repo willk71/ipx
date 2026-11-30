@@ -5,15 +5,14 @@ export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
 
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  // Same-origin only — no Access-Control-Allow-Origin.
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-cache, no-store, must-revalidate'
   };
 
   if (request.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { status: 204, headers });
   }
 
   // Determine CourtReserve credentials from environment secrets
@@ -29,7 +28,7 @@ export async function onRequest(context) {
       }, null, 2),
       {
         status: 200, // Return 200 so UI can display friendly instructions without failing fetch
-        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+        headers
       }
     );
   }
@@ -71,7 +70,7 @@ export async function onRequest(context) {
             waivers: records
           }, null, 2),
           {
-            headers: { 'Content-Type': 'application/json', ...corsHeaders }
+            headers
           }
         );
       } else {
@@ -95,7 +94,7 @@ export async function onRequest(context) {
     }, null, 2),
     {
       status: 200,
-      headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      headers
     }
   );
 }

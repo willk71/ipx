@@ -7,22 +7,21 @@ export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
 
-  const corsHeaders = {
+  // Same-origin only — no Access-Control-Allow-Origin.
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-cache, no-store, must-revalidate',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS'
+    'Cache-Control': 'no-cache, no-store, must-revalidate'
   };
 
   if (request.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { status: 204, headers });
   }
 
-  const staffAuth = verifyStaffAuth(request, env);
+  const staffAuth = await verifyStaffAuth(request, env);
   if (!staffAuth.ok) {
     return new Response(JSON.stringify({ error: staffAuth.error }), {
       status: 401,
-      headers: corsHeaders
+      headers
     });
   }
 
@@ -50,7 +49,7 @@ export async function onRequest(context) {
 
         const outBody = parsed ? JSON.stringify(parsed, null, 2) : kvData;
         return new Response(outBody, {
-          headers: { ...corsHeaders, 'X-Data-Source': 'cloudflare-kv' }
+          headers: { ...headers, 'X-Data-Source': 'cloudflare-kv' }
         });
       }
     } catch (err) {
@@ -153,7 +152,7 @@ export async function onRequest(context) {
             totalGuests: guests.length,
             guests
           }, null, 2),
-          { headers: corsHeaders }
+          { headers }
         );
       }
     } catch (err) {
@@ -170,6 +169,6 @@ export async function onRequest(context) {
       guests: [],
       message: 'No live guest registrations found or waiting for next scheduled sync pass.'
     }, null, 2),
-    { headers: corsHeaders }
+    { headers }
   );
 }

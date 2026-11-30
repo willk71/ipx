@@ -1,6 +1,8 @@
 import { handleLadderRequest } from '../../lib/ladder-api.js';
 import { verifyStaffAuth } from '../../lib/staff-auth.js';
 
+export { LadderBoard } from '../../lib/ladder-board-do.js';
+
 export default {
   // Cron Trigger handler: runs reliably on schedule via Cloudflare edge (every 3 minutes)
   async scheduled(event, env, ctx) {
@@ -512,13 +514,17 @@ export default {
       return fetch(`https://ipxbk.com/data/event-choices.json?_t=${Date.now()}`);
     }
 
-    // 4b. Protected KV edge delivery for event-guests / cr-guest-registrations
+    // 4b. Protected KV edge delivery for event-guests / cr-guest-registrations (same-origin only)
     if (url.pathname === '/api/event-guests' || url.pathname === '/api/cr-guest-registrations') {
-      const staffAuth = verifyStaffAuth(request, env);
+      const staffHeaders = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'private, no-store, no-cache, must-revalidate'
+      };
+      const staffAuth = await verifyStaffAuth(request, env);
       if (!staffAuth.ok) {
         return new Response(
           JSON.stringify({ error: staffAuth.error }),
-          { status: 401, headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders } }
+          { status: 401, headers: staffHeaders }
         );
       }
 
@@ -547,10 +553,8 @@ export default {
             const cleanPayload = parsed ? JSON.stringify(parsed, null, 2) : liveData;
             return new Response(cleanPayload, {
               headers: {
-                'Content-Type': 'application/json; charset=utf-8',
-                'Cache-Control': 'private, no-store, no-cache, must-revalidate',
-                'X-Data-Source': 'cloudflare-kv',
-                ...corsHeaders
+                ...staffHeaders,
+                'X-Data-Source': 'cloudflare-kv'
               }
             });
           }
@@ -567,7 +571,7 @@ export default {
           guests: [],
           message: 'No guests currently registered or awaiting sync.'
         }, null, 2),
-        { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders } }
+        { headers: staffHeaders }
       );
     }
 

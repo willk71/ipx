@@ -1,27 +1,26 @@
 // Cloudflare Pages Function: /api/event-guests
 // Serves extracted event & reservation guests from Cloudflare KV (Protected with Staff Auth).
+// Same-origin only — no Access-Control-Allow-Origin.
 
 import { verifyStaffAuth } from '../../lib/staff-auth.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
 
-  const corsHeaders = {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store, no-cache, must-revalidate',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS'
+    'Cache-Control': 'no-store, no-cache, must-revalidate'
   };
 
   if (request.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { status: 204, headers });
   }
 
-  const staffAuth = verifyStaffAuth(request, env);
+  const staffAuth = await verifyStaffAuth(request, env);
   if (!staffAuth.ok) {
     return new Response(JSON.stringify({ error: staffAuth.error }), {
       status: 401,
-      headers: corsHeaders
+      headers
     });
   }
 
@@ -50,7 +49,7 @@ export async function onRequest(context) {
         const outBody = parsed ? JSON.stringify(parsed, null, 2) : kvData;
         return new Response(outBody, {
           headers: {
-            ...corsHeaders,
+            ...headers,
             'X-Data-Source': 'cloudflare-kv'
           }
         });
@@ -69,6 +68,6 @@ export async function onRequest(context) {
       guests: [],
       message: 'No guests currently registered or awaiting sync.'
     }, null, 2),
-    { headers: corsHeaders }
+    { headers }
   );
 }
