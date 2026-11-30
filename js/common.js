@@ -330,6 +330,15 @@ function resolveQueueLocation(courtsSet, customText, context) {
         return '📍 - Court 3 Table';
       }
 
+      // Courts 2, 5 pair queues at Court 4 Paddle Rack
+      // (must run before the broader 2/3/5/6 Court 6 rules below)
+      if (
+        (courtsSet.has('2') && courtsSet.has('5') && courtsSet.size === 2) ||
+        (nums.length === 2 && nums.includes(2) && nums.includes(5))
+      ) {
+        return '📍 - Court 4 Paddle Rack';
+      }
+
       // Courts 3, 5, 6, 9 queue at Court 6 Paddle Rack
       if (
         (courtsSet.has('3') && courtsSet.has('5') && courtsSet.has('6') && courtsSet.has('9')) ||
