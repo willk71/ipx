@@ -406,6 +406,8 @@
     }
 
     async function api(path, opts) {
+      // Prefer the Worker edge API. Same-origin on ipxbk.com is GitHub Pages
+      // (static) — POSTs there return a bare 405 and must not mask the edge error.
       const urls = [
         `${EDGE_BASE}${path}`,
         path
@@ -414,9 +416,16 @@
       for (const u of urls) {
         try {
           const res = await fetch(u, opts);
-          const data = await res.json().catch(() => ({}));
-          if (res.ok) return data;
-          lastErr = data.error || `HTTP ${res.status}`;
+          const data = await res.json().catch(() => null);
+          if (res.ok && data) return data;
+          if (data && data.error) {
+            lastErr = data.error;
+            // Authoritative API errors from the Worker — do not fall through
+            // to GitHub Pages (which yields a misleading HTTP 405 on POST).
+            if ([400, 401, 403, 409, 503].includes(res.status)) break;
+          } else {
+            lastErr = `HTTP ${res.status}`;
+          }
         } catch (e) {
           lastErr = e.message || String(e);
         }
