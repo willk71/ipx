@@ -352,28 +352,16 @@
   </section>
 
   <section class="panel">
-    <label class="field-label">Game scores</label>
+    <label class="field-label">Score</label>
     <div class="games" id="games">
       <div class="game-row">
-        <span class="label">Game 1</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g1a" placeholder="A" aria-label="Game 1 Team A" />
+        <span class="label">Final</span>
+        <input type="number" inputmode="numeric" min="0" max="30" id="g1a" placeholder="A" aria-label="Team A score" />
         <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g1b" placeholder="B" aria-label="Game 1 Team B" />
-      </div>
-      <div class="game-row">
-        <span class="label">Game 2</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g2a" placeholder="A" aria-label="Game 2 Team A" />
-        <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g2b" placeholder="B" aria-label="Game 2 Team B" />
-      </div>
-      <div class="game-row">
-        <span class="label">Game 3</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g3a" placeholder="A" aria-label="Game 3 Team A" />
-        <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g3b" placeholder="B" aria-label="Game 3 Team B" />
+        <input type="number" inputmode="numeric" min="0" max="30" id="g1b" placeholder="B" aria-label="Team B score" />
       </div>
     </div>
-    <div class="hint">Best of 3. Leave Game 3 blank if not played. Each game: first to 11, win by 2.</div>
+    <div class="hint">One game per match · first to 11, win by 2.</div>
     <div class="actions">
       <button type="button" class="btn btn-ghost" id="btn-reset">Clear</button>
       <button type="button" class="btn btn-primary" id="btn-submit">Submit match</button>
@@ -557,26 +545,19 @@
     }
 
     function readGames() {
-      const games = [];
-      for (let i = 1; i <= 3; i++) {
-        const a = document.getElementById(`g${i}a`).value;
-        const b = document.getElementById(`g${i}b`).value;
-        if (a === '' && b === '') continue;
-        if (a === '' || b === '') {
-          throw new Error(`Game ${i}: enter both scores or leave blank`);
-        }
-        games.push({ a: Number(a), b: Number(b) });
+      const a = document.getElementById('g1a').value;
+      const b = document.getElementById('g1b').value;
+      if (a === '' || b === '') {
+        throw new Error('Enter both team scores');
       }
-      return games;
+      return [{ a: Number(a), b: Number(b) }];
     }
 
     function clearForm(keepSession) {
       teamA = [null, null];
       teamB = [null, null];
-      for (let i = 1; i <= 3; i++) {
-        document.getElementById(`g${i}a`).value = '';
-        document.getElementById(`g${i}b`).value = '';
-      }
+      document.getElementById('g1a').value = '';
+      document.getElementById('g1b').value = '';
       renderSlots();
       renderRoster();
       if (!keepSession) toast('Cleared');
@@ -760,7 +741,7 @@
         return;
       }
       if (!games.length) {
-        toast('Enter at least one game score', 'err');
+        toast('Enter the match score', 'err');
         return;
       }
       rememberPin();
