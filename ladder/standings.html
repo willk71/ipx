@@ -281,13 +281,33 @@
         .replace(/"/g, '&quot;');
     }
 
+    function sameStandingRank(a, b) {
+      return (a.points || 0) === (b.points || 0)
+        && (a.matchWins || 0) === (b.matchWins || 0)
+        && (a.matchLosses || 0) === (b.matchLosses || 0);
+    }
+
+    /** Competition ranks: ties share a number; next rank skips (1,1,3,3). */
+    function competitionRanks(standings) {
+      const ranks = [];
+      for (let i = 0; i < standings.length; i++) {
+        if (i > 0 && sameStandingRank(standings[i], standings[i - 1])) {
+          ranks.push(ranks[i - 1]);
+        } else {
+          ranks.push(i + 1);
+        }
+      }
+      return ranks;
+    }
+
     function tableHtml(standings, compact) {
       if (!standings.length) {
         return '<div class="empty">No matches this period yet.</div>';
       }
       const showForm = !compact;
+      const ranks = competitionRanks(standings);
       const rows = standings.map((s, i) => {
-        const rank = i + 1;
+        const rank = ranks[i];
         const cls = rank <= 3 ? `rank-${rank}` : '';
         return `<tr class="${cls}">
           <td class="rank num">${rank}</td>
