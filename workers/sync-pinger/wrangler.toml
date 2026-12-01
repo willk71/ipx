@@ -10,6 +10,7 @@ crons = ["*/3 * * * *"]
 name = "LADDER_BOARD"
 class_name = "LadderBoard"
 
+# Free-plan Workers require SQLite-backed DO classes.
 [[migrations]]
-tag = "v1-ladder-board"
-new_classes = ["LadderBoard"]
+tag = "v1-ladder-board-sqlite"
+new_sqlite_classes = ["LadderBoard"]

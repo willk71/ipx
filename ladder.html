@@ -265,6 +265,30 @@
       font-size: 0.85rem;
       font-weight: 700;
     }
+    .recent-list { display: flex; flex-direction: column; gap: 10px; }
+    .recent-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+    }
+    .recent-meta { flex: 1; min-width: 0; }
+    .recent-meta .line1 { font-weight: 700; font-size: 0.98rem; }
+    .recent-meta .line2 { color: var(--muted); font-size: 0.82rem; margin-top: 3px; }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -328,32 +352,28 @@
   </section>
 
   <section class="panel">
-    <label class="field-label">Game scores</label>
+    <label class="field-label">Score</label>
     <div class="games" id="games">
       <div class="game-row">
-        <span class="label">Game 1</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g1a" placeholder="A" aria-label="Game 1 Team A" />
+        <span class="label">Final</span>
+        <input type="number" inputmode="numeric" min="0" max="30" id="g1a" placeholder="A" aria-label="Team A score" />
         <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g1b" placeholder="B" aria-label="Game 1 Team B" />
-      </div>
-      <div class="game-row">
-        <span class="label">Game 2</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g2a" placeholder="A" aria-label="Game 2 Team A" />
-        <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g2b" placeholder="B" aria-label="Game 2 Team B" />
-      </div>
-      <div class="game-row">
-        <span class="label">Game 3</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g3a" placeholder="A" aria-label="Game 3 Team A" />
-        <span class="vs">–</span>
-        <input type="number" inputmode="numeric" min="0" max="30" id="g3b" placeholder="B" aria-label="Game 3 Team B" />
+        <input type="number" inputmode="numeric" min="0" max="30" id="g1b" placeholder="B" aria-label="Team B score" />
       </div>
     </div>
-    <div class="hint">Best of 3. Leave Game 3 blank if not played. Each game: first to 11, win by 2.</div>
+    <div class="hint">One game per match · first to 11, win by 2.</div>
     <div class="actions">
       <button type="button" class="btn btn-ghost" id="btn-reset">Clear</button>
       <button type="button" class="btn btn-primary" id="btn-submit">Submit match</button>
     </div>
+  </section>
+
+  <section class="panel">
+    <label class="field-label">Recent matches (this period)</label>
+    <div class="recent-list" id="recent-matches">
+      <div class="hint">Select a board to load matches.</div>
+    </div>
+    <div class="hint">Delete requires the tablet PIN — use for mistakes or test entries.</div>
   </section>
 
   <div class="toast" id="toast" role="status"></div>
@@ -422,7 +442,7 @@
             lastErr = data.error;
             // Authoritative API errors from the Worker — do not fall through
             // to GitHub Pages (which yields a misleading HTTP 405 on POST).
-            if ([400, 401, 403, 409, 503].includes(res.status)) break;
+            if ([400, 401, 403, 404, 409, 503].includes(res.status)) break;
           } else {
             lastErr = `HTTP ${res.status}`;
           }
@@ -525,26 +545,19 @@
     }
 
     function readGames() {
-      const games = [];
-      for (let i = 1; i <= 3; i++) {
-        const a = document.getElementById(`g${i}a`).value;
-        const b = document.getElementById(`g${i}b`).value;
-        if (a === '' && b === '') continue;
-        if (a === '' || b === '') {
-          throw new Error(`Game ${i}: enter both scores or leave blank`);
-        }
-        games.push({ a: Number(a), b: Number(b) });
+      const a = document.getElementById('g1a').value;
+      const b = document.getElementById('g1b').value;
+      if (a === '' || b === '') {
+        throw new Error('Enter both team scores');
       }
-      return games;
+      return [{ a: Number(a), b: Number(b) }];
     }
 
     function clearForm(keepSession) {
       teamA = [null, null];
       teamB = [null, null];
-      for (let i = 1; i <= 3; i++) {
-        document.getElementById(`g${i}a`).value = '';
-        document.getElementById(`g${i}b`).value = '';
-      }
+      document.getElementById('g1a').value = '';
+      document.getElementById('g1b').value = '';
       renderSlots();
       renderRoster();
       if (!keepSession) toast('Cleared');
@@ -592,8 +605,99 @@
       }
     }
 
+    function teamNames(team) {
+      return (team || []).map((p) => (p && p.name) || '?').join(' / ');
+    }
+
+    function scoreLine(games) {
+      return (games || []).map((g) => `${g.a}-${g.b}`).join(', ');
+    }
+
+    function renderRecentMatches(matches) {
+      const box = document.getElementById('recent-matches');
+      const list = Array.isArray(matches) ? matches.slice().reverse() : [];
+      if (!list.length) {
+        box.innerHTML = '<div class="hint">No matches this period yet.</div>';
+        return;
+      }
+      box.innerHTML = '';
+      list.slice(0, 20).forEach((m) => {
+        const row = document.createElement('div');
+        row.className = 'recent-row';
+        const when = m.createdAt
+          ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          : '';
+        row.innerHTML = `
+          <div class="recent-meta">
+            <div class="line1">${teamNames(m.teamA)} vs ${teamNames(m.teamB)}</div>
+            <div class="line2">${scoreLine(m.games)} · ${m.matchWinner === 'a' ? 'A' : 'B'} wins · ${when}</div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-danger';
+        btn.textContent = 'Delete';
+        btn.addEventListener('click', () => deleteMatch(m.id));
+        row.appendChild(btn);
+        box.appendChild(row);
+      });
+    }
+
+    async function loadRecentMatches() {
+      const board = selectedBoard();
+      const box = document.getElementById('recent-matches');
+      if (!board) {
+        box.innerHTML = '<div class="hint">Select a board to load matches.</div>';
+        return;
+      }
+      try {
+        const data = await api(
+          `/api/ladder?action=matches&board=${encodeURIComponent(board)}&_t=${Date.now()}`
+        );
+        renderRecentMatches(data.matches || []);
+      } catch (err) {
+        box.innerHTML = `<div class="hint">${err.message || 'Could not load matches'}</div>`;
+      }
+    }
+
+    async function deleteMatch(matchId) {
+      const board = selectedBoard();
+      const pin = getPin();
+      if (!board) {
+        toast('Select a ladder board', 'err');
+        return;
+      }
+      if (!pin) {
+        toast('Enter tablet PIN to delete', 'err');
+        return;
+      }
+      if (!confirm('Delete this match? Standings will update.')) return;
+      rememberPin();
+      try {
+        const result = await api('/api/ladder', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Ladder-Pin': pin
+          },
+          body: JSON.stringify({
+            action: 'deleteMatch',
+            board,
+            matchId,
+            pin
+          })
+        });
+        if (!result.success) throw new Error(result.error || 'Delete failed');
+        toast('Match deleted · standings updated', 'ok');
+        loadRecentMatches();
+      } catch (err) {
+        toast(err.message || 'Delete failed', 'err');
+      }
+    }
+
     document.getElementById('board-select').addEventListener('change', () => {
       updateStandingsLink();
+      loadRecentMatches();
     });
 
     document.getElementById('session-select').addEventListener('change', (e) => {
@@ -637,7 +741,7 @@
         return;
       }
       if (!games.length) {
-        toast('Enter at least one game score', 'err');
+        toast('Enter the match score', 'err');
         return;
       }
       rememberPin();
@@ -668,6 +772,7 @@
         const winner = result.match.matchWinner === 'a' ? 'Team A' : 'Team B';
         toast(`Saved · ${board} · ${winner} wins · standings updated`, 'ok');
         clearForm(true);
+        loadRecentMatches();
       } catch (err) {
         toast(err.message || 'Submit failed', 'err');
       } finally {
@@ -680,6 +785,7 @@
     updateStandingsLink();
     renderSlots();
     loadSessions();
+    loadRecentMatches();
     setInterval(loadSessions, 60000);
   </script>
 </body>
