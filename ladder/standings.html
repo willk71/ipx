@@ -293,7 +293,6 @@
           <td class="rank num">${rank}</td>
           <td class="name">${escapeHtml(s.name)}</td>
           <td class="num">${s.matchWins || 0}-${s.matchLosses || 0}</td>
-          <td class="num">${s.gamesWon || 0}</td>
           ${showForm ? `<td class="form">${formHtml(s.form)}</td>` : ''}
           <td class="pts">${s.points || 0}</td>
         </tr>`;
@@ -304,7 +303,6 @@
             <th class="num">#</th>
             <th>Player</th>
             <th class="num">W-L</th>
-            <th class="num" title="Games won">GW</th>
             ${showForm ? '<th>Form</th>' : ''}
             <th class="pts">Pts</th>
           </tr>
