@@ -434,6 +434,14 @@ function resolveQueueLocation(courtsSet, customText, context) {
         return '📍 - Court 7 Paddle Rack';
       }
 
+      // Courts 4, 5, 7, 8, 10 group queues at Court 7 Paddle Rack
+      if (
+        (courtsSet.has('4') && courtsSet.has('5') && courtsSet.has('7') && courtsSet.has('8') && courtsSet.has('10')) ||
+        (nums.includes(4) && nums.includes(5) && nums.includes(7) && nums.includes(8) && nums.includes(10))
+      ) {
+        return '📍 - Court 7 Paddle Rack';
+      }
+
       // Courts 4, 5, 7, 8 group queues at Court 4 Paddle Rack
       if (
         (courtsSet.has('4') && courtsSet.has('5') && courtsSet.has('7') && courtsSet.has('8')) ||
