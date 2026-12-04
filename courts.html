@@ -1108,7 +1108,15 @@
       dropdown.innerHTML = '';
 
       const sessionsMap = {};
-      const todayIso = (cachedSchedule && cachedSchedule.date) || new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const nyHour = Number(new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit' }));
+      const serviceDate = new Date();
+      if (nyHour < 2) {
+        // Post-midnight grace window: do not roll over service day until 2:00 AM America/New_York
+        serviceDate.setTime(serviceDate.getTime() - 24 * 60 * 60 * 1000);
+      }
+      const serviceIso = serviceDate.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const dateParam = new URLSearchParams(window.location.search).get('date');
+      const todayIso = dateParam || (nyHour < 2 ? serviceIso : ((cachedSchedule && cachedSchedule.date) || serviceIso));
 
       // Extract sessions from event-choices
       const events = (cachedChoices && cachedChoices.events) || {};

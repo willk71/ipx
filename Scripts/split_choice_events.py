@@ -419,11 +419,12 @@ def allocate_courts(levels, courts_list, event_title='', start_time=''):
     # Advanced Beginner on 3, 6
     has_3_4_5_6_7_8_10 = {'3', '4', '5', '6', '7', '8', '10'}.issubset(clean_set)
     if has_3_4_5_6_7_8_10:
+        high_adv_courts = [c for c in ['7', '8', '10', '11'] if c in clean_set]
         assigned_courts = {
             'Advanced Beginner': ['3', '6'],
             'Intermediate': ['4', '5'],
-            'High Intermediate': ['7', '8', '10', '11'],
-            'Advanced': ['7', '8', '10', '11']
+            'High Intermediate': list(high_adv_courts),
+            'Advanced': list(high_adv_courts)
         }
 
         # Distribute any unassigned extra courts (e.g. 1, 2, 9, 12)
