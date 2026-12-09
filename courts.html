@@ -314,6 +314,108 @@
       margin-bottom: 24px;
     }
 
+    .facility-layout-row {
+      display: flex;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .facility-layout-row .facility-wrapper {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    /* Right-side Private / Clinic / Closed posting rail */
+    .status-rail {
+      width: 220px;
+      flex: 0 0 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .status-rail-section {
+      background: #14171c;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .status-rail-section.is-visible {
+      display: flex;
+    }
+
+    .status-rail-section.rail-private {
+      border-color: var(--tier-private-border);
+      background: linear-gradient(180deg, var(--tier-private-bg), #14171c 70%);
+    }
+
+    .status-rail-section.rail-clinic {
+      border-color: var(--tier-clinic-border);
+      background: linear-gradient(180deg, var(--tier-clinic-bg), #14171c 70%);
+    }
+
+    .status-rail-section.rail-closed {
+      border-color: var(--tier-closed-border);
+      background: linear-gradient(180deg, var(--tier-closed-bg), #14171c 70%);
+    }
+
+    .status-rail-header {
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-align: center;
+      color: #ffd60a;
+    }
+
+    .status-rail-section.rail-private .status-rail-header { color: #cbd5e1; }
+    .status-rail-section.rail-clinic .status-rail-header { color: #a5b4fc; }
+    .status-rail-section.rail-closed .status-rail-header { color: #fca5a5; }
+
+    .status-rail-item {
+      text-align: center;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.25;
+      padding: 4px 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .status-rail-item:first-of-type {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    .status-rail-empty {
+      font-size: 0.75rem;
+      color: #64748b;
+      text-align: center;
+      font-weight: 600;
+      padding: 8px 4px;
+    }
+
+    @media (max-width: 980px) {
+      .facility-layout-row {
+        flex-direction: column;
+      }
+
+      .status-rail {
+        width: 100%;
+        flex: 1 1 auto;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+
+      .status-rail-section {
+        flex: 1 1 180px;
+      }
+    }
+
     .facility-header {
       display: flex;
       align-items: center;
@@ -937,10 +1039,19 @@
         </div>
       </div>
 
-      <div class="facility-wrapper">
-        <div class="courts-grid facility-grid" id="grid-all-courts">
-          <!-- Rendered dynamically matching physical facility -->
+      <div class="facility-layout-row">
+        <div class="facility-wrapper">
+          <div class="courts-grid facility-grid" id="grid-all-courts">
+            <!-- Rendered dynamically matching physical facility -->
+          </div>
         </div>
+
+        <aside class="status-rail" id="status-rail" aria-label="Private, Clinic, and Closed courts">
+          <div class="status-rail-section rail-private" id="rail-privates"></div>
+          <div class="status-rail-section rail-clinic" id="rail-clinics"></div>
+          <div class="status-rail-section rail-closed" id="rail-closed"></div>
+          <div class="status-rail-empty" id="rail-empty-hint">Mark courts Private, Clinic, or Closed to post them here.</div>
+        </aside>
       </div>
     </section>
 
@@ -963,7 +1074,7 @@
   <!-- Toast Notification -->
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="js/common.2.3.41.js"></script>
+  <script src="js/common.2.3.42.js"></script>
   <script>
     const TARGET_HASH = 'c55f0253dcb8aa5fccdb111785e5e38158cad6568778efb0d06b46c40e3d781a';
     const ALL_COURT_NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
@@ -1289,6 +1400,66 @@
     // --- Render All Courts (Physical Facility Layout) ---
     function renderAllCourts() {
       renderCourtGrid('grid-all-courts', ALL_COURT_NUMBERS);
+      updateStatusRail();
+    }
+
+    function getEffectiveTier(cNum) {
+      let tier = courtSelectionState[cNum] || 'AUTO';
+      if (tier === 'AUTO') {
+        tier = getDynamicTierForCourt(cNum);
+      }
+      return tier || null;
+    }
+
+    function isPrivateTier(tier) {
+      return !!(tier && (String(tier).includes('Private') || String(tier).includes('Reserved')));
+    }
+
+    function isClinicTier(tier) {
+      return !!(tier && String(tier).includes('Clinic'));
+    }
+
+    function isClosedTier(tier) {
+      return !!(tier && (String(tier).includes('Closed') || String(tier).includes('Off')));
+    }
+
+    function renderRailSection(containerId, title, courts, kind) {
+      const el = document.getElementById(containerId);
+      if (!el) return false;
+      if (!courts.length) {
+        el.className = `status-rail-section rail-${kind}`;
+        el.innerHTML = '';
+        return false;
+      }
+      el.className = `status-rail-section rail-${kind} is-visible`;
+      el.innerHTML = `
+        <div class="status-rail-header">${title}</div>
+        ${courts.map(c => `<div class="status-rail-item">Court ${c}</div>`).join('')}
+      `;
+      return true;
+    }
+
+    // Right-side posting list: Privates, Clinics, and Closed (mirrors TV sidebar pattern)
+    function updateStatusRail() {
+      const privates = [];
+      const clinics = [];
+      const closed = [];
+
+      ALL_COURT_NUMBERS.forEach(c => {
+        const tier = getEffectiveTier(c);
+        if (isPrivateTier(tier)) privates.push(c);
+        else if (isClinicTier(tier)) clinics.push(c);
+        else if (isClosedTier(tier)) closed.push(c);
+      });
+
+      const hasPrivate = renderRailSection('rail-privates', 'Private Courts', privates, 'private');
+      const hasClinic = renderRailSection('rail-clinics', 'Clinics', clinics, 'clinic');
+      const hasClosed = renderRailSection('rail-closed', 'Closed', closed, 'closed');
+
+      const hint = document.getElementById('rail-empty-hint');
+      if (hint) {
+        hint.style.display = (hasPrivate || hasClinic || hasClosed) ? 'none' : 'block';
+      }
     }
 
     function renderCourtGrid(containerId, courtList) {
@@ -1446,6 +1617,7 @@
       }
 
       updateBalanceBar();
+      updateStatusRail();
     }
 
     // --- Update Sticky Balance Bar ---
@@ -1462,6 +1634,8 @@
         'Novice / Beginner': 0,
         'Drilling': 0,
         'Clinic': 0,
+        'Private / Reserved': 0,
+        'Closed': 0,
         'Other': 0
       };
 
@@ -1470,7 +1644,11 @@
         if (tier === 'AUTO') {
           tier = getDynamicTierForCourt(c);
         }
-        if (counts[tier] !== undefined) {
+        if (isPrivateTier(tier)) {
+          counts['Private / Reserved']++;
+        } else if (isClosedTier(tier)) {
+          counts['Closed']++;
+        } else if (counts[tier] !== undefined) {
           counts[tier]++;
         } else if (tier) {
           counts['Other']++;
@@ -1509,6 +1687,12 @@
       }
       if (counts['Clinic'] > 0) {
         tiersConfig.push({ name: 'Clinic', color: 'var(--tier-clinic)', courts: counts['Clinic'], players: 0 });
+      }
+      if (counts['Private / Reserved'] > 0) {
+        tiersConfig.push({ name: 'Private', color: 'var(--tier-private)', courts: counts['Private / Reserved'], players: 0 });
+      }
+      if (counts['Closed'] > 0) {
+        tiersConfig.push({ name: 'Closed', color: 'var(--tier-closed)', courts: counts['Closed'], players: 0 });
       }
 
       tiersConfig.forEach(t => {
@@ -1577,7 +1761,7 @@
       btn.innerHTML = '<span>⏳ Pushing to Edge KV...</span>';
       btn.disabled = true;
 
-      // Build grouped allocations map
+      // Build grouped allocations map (include sidebar specials so TV can post them)
       const allocations = {
         'Advanced': [],
         'High Intermediate': [],
@@ -1585,7 +1769,9 @@
         'Advanced Beginner': [],
         'Novice / Beginner': [],
         'Drilling': [],
-        'Clinic': []
+        'Clinic': [],
+        'Private / Reserved': [],
+        'Closed': []
       };
 
       const hasManualOverride = Object.values(courtSelectionState).some(t => t !== 'AUTO');
@@ -1595,7 +1781,11 @@
         if (tier === 'AUTO') {
           tier = getDynamicTierForCourt(c);
         }
-        if (allocations[tier]) {
+        if (isPrivateTier(tier)) {
+          allocations['Private / Reserved'].push(c);
+        } else if (isClosedTier(tier)) {
+          allocations['Closed'].push(c);
+        } else if (allocations[tier]) {
           allocations[tier].push(c);
         }
       });

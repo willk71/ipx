@@ -66,9 +66,11 @@
       </div>
     </main>
 
-    <!-- Sidebar: 20% width -->
+    <!-- Sidebar: 20% width — Privates, Clinics, Closed, then Court Hosts -->
     <aside id="sidebar-container" style="width: 20%; display: none; flex-direction: column; gap: 1.6vh;">
       <div id="private-reservations-container" style="display: none;"></div>
+      <div id="clinic-courts-container" style="display: none;"></div>
+      <div id="closed-courts-container" style="display: none;"></div>
       <div id="court-host-container" style="display: none;"></div>
     </aside>
   </div>
@@ -90,7 +92,7 @@
     </div>
   </footer>
 
-  <script src="js/common.2.3.41.js"></script>
+  <script src="js/common.2.3.42.js"></script>
   <script>
     function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -291,7 +293,15 @@
         }
 
         const sessions = [];
+        const sidebarCourtsFromSessions = { private: new Set(), clinic: new Set(), closed: new Set() };
         Object.values(eventMap).forEach(ev => {
+          const railKind = (typeof classifyStatusRailTier === 'function')
+            ? classifyStatusRailTier(ev.title)
+            : null;
+          if (railKind) {
+            (ev.courts || []).forEach(c => sidebarCourtsFromSessions[railKind].add(String(c)));
+            return;
+          }
           const resolvedQueue = resolveQueueLocation(ev.courts, ev.queueText, allCourtSets);
           sessions.push({
             title: ev.title,
@@ -312,7 +322,14 @@
           if (eMin === 0) eMin = 24 * 60;
 
           if (currentMinutes >= sMin && currentMinutes < eMin) {
+            const railKind = (typeof classifyStatusRailTier === 'function')
+              ? classifyStatusRailTier(rawName)
+              : null;
             const cSet = new Set(ah.courts.map(String));
+            if (railKind) {
+              cSet.forEach(c => sidebarCourtsFromSessions[railKind].add(String(c)));
+              return;
+            }
             sessions.push({
               title: cleanTitle(ah.title),
               courtsLabel: formatCourtsLabel(cSet, 'index'),
@@ -323,6 +340,28 @@
             });
           }
         });
+
+        // Court Manager overrides for Private / Clinic / Closed → right rail
+        const sidebarCourtsFromOverrides = { private: new Set(), clinic: new Set(), closed: new Set() };
+        (data.courtOverrides || []).forEach(ov => {
+          const kind = (typeof classifyStatusRailTier === 'function')
+            ? classifyStatusRailTier(ov.match)
+            : null;
+          if (!kind || !Array.isArray(ov.courts) || ov.courts.length === 0) return;
+          const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+          if (ov.date && ov.date !== todayIso) return;
+          const sMin = parseMinutes(ov.start);
+          let eMin = parseMinutes(ov.end);
+          if (eMin === 0) eMin = sMin > 0 ? (sMin + 120) : (24 * 60);
+          if (currentMinutes < sMin || currentMinutes >= eMin) return;
+          ov.courts.forEach(c => sidebarCourtsFromOverrides[kind].add(String(c)));
+        });
+
+        window.__statusRailCourts = {
+          private: new Set([...sidebarCourtsFromSessions.private, ...sidebarCourtsFromOverrides.private]),
+          clinic: new Set([...sidebarCourtsFromSessions.clinic, ...sidebarCourtsFromOverrides.clinic]),
+          closed: new Set([...sidebarCourtsFromSessions.closed, ...sidebarCourtsFromOverrides.closed])
+        };
 
         // Apply Dynamic Tier Suffix Rules:
         // - If there is no Advanced, then High Intermediate becomes High Intermediate+
@@ -405,11 +444,12 @@
         console.error("Error updating sessions:", err);
       }
 
-      // 3. Private Reservations Bar (Directly Above Court Hosts)
+      // 3. Private Reservations Bar (Directly Above Clinics / Closed / Court Hosts)
       let activePrivatesCount = 0;
       try {
         const privContainer = document.getElementById('private-reservations-container');
         const activePrivates = [];
+        const listedPrivateCourts = new Set();
 
         reservations.forEach(r => {
           const sTime = r.startTime || r.StartTime;
@@ -418,6 +458,7 @@
 
           const courtNumbers = extractSortedCourts(r.courts || r.Courts || r.CourtName || r.court);
           const courtLabel = courtNumbers.length > 0 ? courtNumbers.join(', ') : 'TBD';
+          courtNumbers.forEach(c => listedPrivateCourts.add(String(c)));
 
           const rawMember = (r.holderLabel || r.guestName || r.GuestName || r.contactName || r.ContactName || r.bookedBy || r.BookedBy || r.memberName || r.MemberName || r.title || r.reservedBy || '').trim();
 
@@ -429,6 +470,15 @@
           } else {
             activePrivates.push(`<div class="sidebar-item">Court ${courtLabel}</div>`);
           }
+        });
+
+        // Court Manager–marked Private courts (no reservation name) still post here
+        const managerPrivates = (window.__statusRailCourts && window.__statusRailCourts.private)
+          ? Array.from(window.__statusRailCourts.private).sort((a, b) => parseInt(a, 10) - parseInt(b, 10))
+          : [];
+        managerPrivates.forEach(c => {
+          if (listedPrivateCourts.has(String(c))) return;
+          activePrivates.push(`<div class="sidebar-item">Court ${c}</div>`);
         });
 
         activePrivatesCount = activePrivates.length;
@@ -443,6 +493,41 @@
         }
       } catch (err) {
         console.error("Error displaying private reservations:", err);
+      }
+
+      // 3b. Clinics + Closed (Court Manager Push Live → right rail)
+      let activeClinicCount = 0;
+      let activeClosedCount = 0;
+      try {
+        const renderCourtListSection = (containerId, header, courtsSet) => {
+          const container = document.getElementById(containerId);
+          if (!container) return 0;
+          const courts = Array.from(courtsSet || []).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+          if (courts.length === 0) {
+            container.className = '';
+            container.style.display = 'none';
+            container.innerHTML = '';
+            return 0;
+          }
+          container.className = 'sidebar-section';
+          container.style.display = 'flex';
+          container.innerHTML = `<div class="sidebar-header">${header}</div>` +
+            courts.map(c => `<div style="margin-bottom: 0.5vh;"><div class="sidebar-item">Court ${c}</div></div>`).join('');
+          return courts.length;
+        };
+
+        activeClinicCount = renderCourtListSection(
+          'clinic-courts-container',
+          'Clinics',
+          window.__statusRailCourts && window.__statusRailCourts.clinic
+        );
+        activeClosedCount = renderCourtListSection(
+          'closed-courts-container',
+          'Closed',
+          window.__statusRailCourts && window.__statusRailCourts.closed
+        );
+      } catch (err) {
+        console.error("Error displaying clinic/closed courts:", err);
       }
 
       // 4. Court Hosts Bar
@@ -491,7 +576,7 @@
       // 5. Sidebar visibility toggle
       const sidebarContainer = document.getElementById('sidebar-container');
       if (sidebarContainer) {
-        sidebarContainer.style.display = (activePrivatesCount > 0 || activeHostsCount > 0) ? 'flex' : 'none';
+        sidebarContainer.style.display = (activePrivatesCount > 0 || activeClinicCount > 0 || activeClosedCount > 0 || activeHostsCount > 0) ? 'flex' : 'none';
       }
     }
 

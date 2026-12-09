@@ -29,7 +29,10 @@ export async function onRequest(context) {
                 'Novice / Beginner': 'novice',
                 'Novice/Beginner': 'novice',
                 'Drilling': 'drilling',
-                'Clinic': 'clinic'
+                'Clinic': 'clinic',
+                'Private / Reserved': 'private',
+                'Private': 'private',
+                'Closed': 'closed'
               };
 
               const matchesTierStrict = (title, matchStr) => {
@@ -53,6 +56,12 @@ export async function onRequest(context) {
                 }
                 if (m === 'clinic' || m === 'clinics') {
                   return /\bclinic[s]?\b/.test(t);
+                }
+                if (m === 'private / reserved' || m === 'private' || m === 'reserved') {
+                  return /\bprivate\b/.test(t) || /\breserved\b/.test(t);
+                }
+                if (m === 'closed' || m === 'off') {
+                  return /\bclosed\b/.test(t) || /\boff\b/.test(t);
                 }
                 if (m === 'advanced' || m === 'adv') {
                   return (/\badvanced\b/.test(t) || /\badv\b/.test(t)) && !/\bbeginner\b/.test(t) && !/\bbeg\b/.test(t);
