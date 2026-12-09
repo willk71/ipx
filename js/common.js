@@ -1306,10 +1306,26 @@ function matchesTierStrict(title, matchStr) {
   if (m === 'clinic' || m === 'clinics') {
     return /\bclinic[s]?\b/.test(t);
   }
+  if (m === 'private / reserved' || m === 'private' || m === 'reserved') {
+    return /\bprivate\b/.test(t) || /\breserved\b/.test(t);
+  }
+  if (m === 'closed' || m === 'off') {
+    return /\bclosed\b/.test(t) || /\boff\b/.test(t);
+  }
   if (m === 'advanced' || m === 'adv') {
     return (/\badvanced\b/.test(t) || /\badv\b/.test(t)) && !/\bbeginner\b/.test(t) && !/\bbeg\b/.test(t);
   }
   return new RegExp('\\b' + m.replace(/[+*?^$(){}|[\]\\]/g, '\\$&') + '\\b', 'i').test(t);
+}
+
+// Court Manager specials that post on the TV right sidebar (not main session cards)
+function classifyStatusRailTier(titleOrMatch) {
+  const t = String(titleOrMatch || '').toLowerCase().trim();
+  if (!t) return null;
+  if (/\bclosed\b/.test(t) || /\boff\b/.test(t)) return 'closed';
+  if (/\bclinic[s]?\b/.test(t)) return 'clinic';
+  if (/\bprivate\b/.test(t) || /\breserved\b/.test(t)) return 'private';
+  return null;
 }
 
 // Dynamic Tier Suffix Rules:
@@ -1380,7 +1396,8 @@ function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
 
       // If staff assigned courts to a tier with no registered players / matching event,
       // synthesize a session so TV/rosters/tablets still show those courts.
-      if (!matchedAny && ov.match) {
+      // Private / Clinic / Closed post on the right sidebar instead of session cards.
+      if (!matchedAny && ov.match && !classifyStatusRailTier(ov.match)) {
         const cleanMatch = ov.match.toLowerCase().trim();
         const displayTitles = {
           'advanced': 'Advanced',
@@ -1401,9 +1418,7 @@ function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
           'novice': 'Novice / Beginner',
           'beginner': 'Novice / Beginner',
           'drilling': 'Drilling',
-          'drill': 'Drilling',
-          'clinic': 'Clinic',
-          'clinics': 'Clinic'
+          'drill': 'Drilling'
         };
         const displayTitle = displayTitles[cleanMatch] || ov.match.trim();
         if (displayTitle) {

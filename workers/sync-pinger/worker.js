@@ -339,7 +339,15 @@ export default {
                     'Novice / Beginner': 'novice',
                     'Novice/Beginner': 'novice',
                     'Drilling': 'drilling',
-                    'Clinic': 'clinic'
+                    'Clinic': 'clinic',
+                    'Private / Reserved': 'private',
+                    'Private': 'private',
+                    'Closed': 'closed'
+                  };
+
+                  const isStatusRailTier = (tier) => {
+                    const t = String(tier || '').toLowerCase();
+                    return /\bclinic[s]?\b/.test(t) || /\bprivate\b/.test(t) || /\breserved\b/.test(t) || /\bclosed\b/.test(t) || /\boff\b/.test(t);
                   };
 
                   const matchesTierStrict = (title, matchStr) => {
@@ -363,6 +371,12 @@ export default {
                     }
                     if (m === 'clinic' || m === 'clinics') {
                       return /\bclinic[s]?\b/.test(t);
+                    }
+                    if (m === 'private / reserved' || m === 'private' || m === 'reserved') {
+                      return /\bprivate\b/.test(t) || /\breserved\b/.test(t);
+                    }
+                    if (m === 'closed' || m === 'off') {
+                      return /\bclosed\b/.test(t) || /\boff\b/.test(t);
                     }
                     if (m === 'advanced' || m === 'adv') {
                       return (/\badvanced\b/.test(t) || /\badv\b/.test(t)) && !/\bbeginner\b/.test(t) && !/\bbeg\b/.test(t);
@@ -446,7 +460,8 @@ export default {
                       });
 
                       // No registrations for this tier: still emit a session so boards show the courts.
-                      if (!tierMatched[tier] && sTime && endIso) {
+                      // Private / Clinic / Closed stay on the right-side rail via courtOverrides only.
+                      if (!tierMatched[tier] && sTime && endIso && !isStatusRailTier(tier)) {
                         const slug = groupSlugs[tier] || tier.toLowerCase().replace(/[^a-z0-9]+/g, '');
                         scheduleObj.events.push({
                           eventId: eId ? `${eId}_${slug}` : `manual_${slug}_${sTime}`,
