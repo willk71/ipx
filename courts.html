@@ -1621,6 +1621,15 @@
     }
 
     // --- Update Sticky Balance Bar ---
+    // When allocateCourts consolidates levels onto the same courts (e.g. Adv→High Int,
+    // AdvBeg→Int), combine those groups here so player/court ratios stay accurate.
+    function sameCourtList(a, b) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0 || b.length === 0) return false;
+      if (a.length !== b.length) return false;
+      const norm = (arr) => [...arr].map(String).sort((x, y) => (parseInt(x, 10) || 0) - (parseInt(y, 10) || 0)).join(',');
+      return norm(a) === norm(b);
+    }
+
     function updateBalanceBar() {
       const tallyContainer = document.getElementById('tally-groups');
       tallyContainer.innerHTML = '';
@@ -1664,20 +1673,81 @@
         choicesQ.choices.forEach(c => { playerCounts[c.choice] = c.count || 0; });
       }
 
-      // Dynamic naming rules:
-      // - If no Advanced, High Intermediate becomes High Intermediate+
-      // - If no Advanced nor High Intermediate, Intermediate becomes Intermediate+
+      const alloc = dynamicAllocations || {};
+      const advPlayers = playerCounts['Advanced'] || 0;
+      const highPlayers = playerCounts['High Intermediate'] || 0;
+      const intPlayers = playerCounts['Intermediate'] || 0;
+      const advBegPlayers = playerCounts['Advanced Beginner'] || 0;
+
       const hasAdv = counts['Advanced'] > 0;
       const hasHighInt = counts['High Intermediate'] > 0;
-      const highIntLabel = !hasAdv && hasHighInt ? 'High Intermediate+' : 'High Intermediate';
-      const intLabel = !hasAdv && !hasHighInt && counts['Intermediate'] > 0 ? 'Intermediate+' : 'Intermediate';
+      const hasInt = counts['Intermediate'] > 0;
+      const hasAdvBeg = counts['Advanced Beginner'] > 0;
 
-      const tiersConfig = [
-        { name: 'Advanced', color: 'var(--tier-adv)', courts: counts['Advanced'], players: playerCounts['Advanced'] || 0 },
-        { name: highIntLabel, color: 'var(--tier-high)', courts: counts['High Intermediate'], players: playerCounts['High Intermediate'] || 0 },
-        { name: intLabel, color: 'var(--tier-int)', courts: counts['Intermediate'], players: playerCounts['Intermediate'] || 0 },
-        { name: 'Advanced Beginner', color: 'var(--tier-beg)', courts: counts['Advanced Beginner'], players: playerCounts['Advanced Beginner'] || 0 }
-      ];
+      // Identical court lists from allocateCourts = consolidated group.
+      // If staff later splits them onto distinct courts, both sides have counts → keep separate.
+      const advHighShared = sameCourtList(alloc['Advanced'], alloc['High Intermediate']);
+      const advBegIntShared = sameCourtList(alloc['Advanced Beginner'], alloc['Intermediate']);
+      const advHighConsolidated = (advHighShared && !(hasAdv && hasHighInt)) || (!hasAdv && hasHighInt);
+      const advBegIntConsolidated = advBegIntShared && !(hasAdvBeg && hasInt);
+
+      let showAdv = true;
+      let showHigh = true;
+      let showInt = true;
+      let showAdvBeg = true;
+      let advCourts = counts['Advanced'];
+      let highCourts = counts['High Intermediate'];
+      let intCourts = counts['Intermediate'];
+      let advBegCourts = counts['Advanced Beginner'];
+      let advP = advPlayers;
+      let highP = highPlayers;
+      let intP = intPlayers;
+      let advBegP = advBegPlayers;
+      let highIntLabel = 'High Intermediate';
+      let intLabel = 'Intermediate';
+
+      // Fold Advanced Beginner into Intermediate when they share the same courts
+      if (advBegIntConsolidated) {
+        intCourts += advBegCourts;
+        intP += advBegP;
+        advBegCourts = 0;
+        advBegP = 0;
+        showAdvBeg = false;
+      }
+
+      // Fold Advanced into High Intermediate when consolidated / no dedicated Adv courts
+      if (advHighConsolidated && (hasAdv || hasHighInt || advHighShared)) {
+        highCourts += advCourts;
+        highP += advP;
+        advCourts = 0;
+        advP = 0;
+        showAdv = false;
+        highIntLabel = 'High Intermediate+';
+      }
+
+      // Dynamic naming: if no Advanced nor High Intermediate courts, Intermediate becomes Intermediate+
+      if (advCourts === 0 && highCourts === 0 && intCourts > 0) {
+        intP += advP + highP;
+        advP = 0;
+        highP = 0;
+        showAdv = false;
+        showHigh = false;
+        intLabel = 'Intermediate+';
+      }
+
+      const tiersConfig = [];
+      if (showAdv) {
+        tiersConfig.push({ name: 'Advanced', color: 'var(--tier-adv)', courts: advCourts, players: advP });
+      }
+      if (showHigh) {
+        tiersConfig.push({ name: highIntLabel, color: 'var(--tier-high)', courts: highCourts, players: highP });
+      }
+      if (showInt) {
+        tiersConfig.push({ name: intLabel, color: 'var(--tier-int)', courts: intCourts, players: intP });
+      }
+      if (showAdvBeg) {
+        tiersConfig.push({ name: 'Advanced Beginner', color: 'var(--tier-beg)', courts: advBegCourts, players: advBegP });
+      }
 
       if (counts['Novice / Beginner'] > 0) {
         tiersConfig.push({ name: 'Novice/Beginner', color: 'var(--tier-novice)', courts: counts['Novice / Beginner'], players: playerCounts['Novice / Beginner'] || playerCounts['Beginner'] || 0 });
