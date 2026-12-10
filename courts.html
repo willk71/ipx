@@ -314,102 +314,6 @@
       margin-bottom: 24px;
     }
 
-    .facility-layout-row {
-      display: flex;
-      gap: 16px;
-      align-items: stretch;
-    }
-
-    .facility-layout-row .facility-wrapper {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    /* Right-side Private / Clinic posting rail (Closed posts on sessions page only) */
-    .status-rail {
-      width: 220px;
-      flex: 0 0 220px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .status-rail-section {
-      background: #14171c;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 12px 14px;
-      display: none;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .status-rail-section.is-visible {
-      display: flex;
-    }
-
-    .status-rail-section.rail-private {
-      border-color: var(--tier-private-border);
-      background: linear-gradient(180deg, var(--tier-private-bg), #14171c 70%);
-    }
-
-    .status-rail-section.rail-clinic {
-      border-color: var(--tier-clinic-border);
-      background: linear-gradient(180deg, var(--tier-clinic-bg), #14171c 70%);
-    }
-
-    .status-rail-header {
-      font-size: 0.78rem;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      text-align: center;
-      color: #ffd60a;
-    }
-
-    .status-rail-section.rail-private .status-rail-header { color: #cbd5e1; }
-    .status-rail-section.rail-clinic .status-rail-header { color: #a5b4fc; }
-
-    .status-rail-item {
-      text-align: center;
-      font-size: 0.95rem;
-      font-weight: 700;
-      color: #ffffff;
-      line-height: 1.25;
-      padding: 4px 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-    }
-
-    .status-rail-item:first-of-type {
-      border-top: none;
-      padding-top: 0;
-    }
-
-    .status-rail-empty {
-      font-size: 0.75rem;
-      color: #64748b;
-      text-align: center;
-      font-weight: 600;
-      padding: 8px 4px;
-    }
-
-    @media (max-width: 980px) {
-      .facility-layout-row {
-        flex-direction: column;
-      }
-
-      .status-rail {
-        width: 100%;
-        flex: 1 1 auto;
-        flex-direction: row;
-        flex-wrap: wrap;
-      }
-
-      .status-rail-section {
-        flex: 1 1 180px;
-      }
-    }
-
     .facility-header {
       display: flex;
       align-items: center;
@@ -671,19 +575,6 @@
       align-items: center;
       gap: 4px;
       white-space: nowrap;
-    }
-
-    .stream-tag {
-      font-size: 0.55rem;
-      font-weight: 700;
-      background: rgba(239, 68, 68, 0.2);
-      border: 1px solid rgba(239, 68, 68, 0.5);
-      color: #f87171;
-      padding: 1px 4px;
-      border-radius: 3px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      line-height: 1;
     }
 
     .not-in-event-tag {
@@ -1029,22 +920,13 @@
         <div class="facility-legend">
           <span class="legend-item"><span class="legend-aisle"></span> Walking Aisle</span>
           <span class="legend-item"><span class="legend-lounge"></span> Lounge</span>
-          <span class="legend-item"><span class="stream-tag" style="display:inline-block;">📹 Live</span> Livestream</span>
         </div>
       </div>
 
-      <div class="facility-layout-row">
-        <div class="facility-wrapper">
-          <div class="courts-grid facility-grid" id="grid-all-courts">
-            <!-- Rendered dynamically matching physical facility -->
-          </div>
+      <div class="facility-wrapper">
+        <div class="courts-grid facility-grid" id="grid-all-courts">
+          <!-- Rendered dynamically matching physical facility -->
         </div>
-
-        <aside class="status-rail" id="status-rail" aria-label="Private and Clinic courts">
-          <div class="status-rail-section rail-private" id="rail-privates"></div>
-          <div class="status-rail-section rail-clinic" id="rail-clinics"></div>
-          <div class="status-rail-empty" id="rail-empty-hint">Mark courts Private or Clinic to post them here. Closed courts appear on the Sessions board after Push Live.</div>
-        </aside>
       </div>
     </section>
 
@@ -1071,7 +953,6 @@
   <script>
     const TARGET_HASH = 'c55f0253dcb8aa5fccdb111785e5e38158cad6568778efb0d06b46c40e3d781a';
     const ALL_COURT_NUMBERS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'];
-    const LIVESTREAM_COURTS = new Set(['4', '7', '10', '12']);
 
     const POD_FRONT = ['1', '4', '5', '3', '6', '2'];
     const POD_BACK = ['7', '8', '9', '10'];
@@ -1393,7 +1274,6 @@
     // --- Render All Courts (Physical Facility Layout) ---
     function renderAllCourts() {
       renderCourtGrid('grid-all-courts', ALL_COURT_NUMBERS);
-      updateStatusRail();
     }
 
     function getEffectiveTier(cNum) {
@@ -1408,48 +1288,8 @@
       return !!(tier && (String(tier).includes('Private') || String(tier).includes('Reserved')));
     }
 
-    function isClinicTier(tier) {
-      return !!(tier && String(tier).includes('Clinic'));
-    }
-
     function isClosedTier(tier) {
       return !!(tier && (String(tier).includes('Closed') || String(tier).includes('Off')));
-    }
-
-    function renderRailSection(containerId, title, courts, kind) {
-      const el = document.getElementById(containerId);
-      if (!el) return false;
-      if (!courts.length) {
-        el.className = `status-rail-section rail-${kind}`;
-        el.innerHTML = '';
-        return false;
-      }
-      el.className = `status-rail-section rail-${kind} is-visible`;
-      el.innerHTML = `
-        <div class="status-rail-header">${title}</div>
-        ${courts.map(c => `<div class="status-rail-item">Court ${c}</div>`).join('')}
-      `;
-      return true;
-    }
-
-    // Right-side posting list: Privates and Clinics only (Closed appears on sessions page after Push Live)
-    function updateStatusRail() {
-      const privates = [];
-      const clinics = [];
-
-      ALL_COURT_NUMBERS.forEach(c => {
-        const tier = getEffectiveTier(c);
-        if (isPrivateTier(tier)) privates.push(c);
-        else if (isClinicTier(tier)) clinics.push(c);
-      });
-
-      const hasPrivate = renderRailSection('rail-privates', 'Private Courts', privates, 'private');
-      const hasClinic = renderRailSection('rail-clinics', 'Clinics', clinics, 'clinic');
-
-      const hint = document.getElementById('rail-empty-hint');
-      if (hint) {
-        hint.style.display = (hasPrivate || hasClinic) ? 'none' : 'block';
-      }
     }
 
     function renderCourtGrid(containerId, courtList) {
@@ -1471,14 +1311,12 @@
         card.style.gridColumn = String(pos.col);
         card.style.gridRow = String(pos.row);
 
-        const isStream = LIVESTREAM_COURTS.has(cNum);
         const inSessionCourts = (currentSessionData.courts || []).includes(cNum);
 
         card.innerHTML = `
           <div class="court-card-top">
             <span class="court-number">
               Court ${cNum}
-              ${isStream ? '<span class="stream-tag" title="Livestreaming Court">📹 Live</span>' : ''}
               ${!inSessionCourts && cNum !== '13' ? '<span class="not-in-event-tag" title="Court is not in session registration list">⚠️</span>' : ''}
             </span>
             <span class="tier-indicator-pill" id="pill-${cNum}">
@@ -1607,7 +1445,6 @@
       }
 
       updateBalanceBar();
-      updateStatusRail();
     }
 
     // --- Update Sticky Balance Bar ---
