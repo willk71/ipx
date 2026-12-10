@@ -325,7 +325,7 @@
       min-width: 0;
     }
 
-    /* Right-side Private / Clinic / Closed posting rail */
+    /* Right-side Private / Clinic posting rail (Closed posts on sessions page only) */
     .status-rail {
       width: 220px;
       flex: 0 0 220px;
@@ -358,11 +358,6 @@
       background: linear-gradient(180deg, var(--tier-clinic-bg), #14171c 70%);
     }
 
-    .status-rail-section.rail-closed {
-      border-color: var(--tier-closed-border);
-      background: linear-gradient(180deg, var(--tier-closed-bg), #14171c 70%);
-    }
-
     .status-rail-header {
       font-size: 0.78rem;
       font-weight: 800;
@@ -374,7 +369,6 @@
 
     .status-rail-section.rail-private .status-rail-header { color: #cbd5e1; }
     .status-rail-section.rail-clinic .status-rail-header { color: #a5b4fc; }
-    .status-rail-section.rail-closed .status-rail-header { color: #fca5a5; }
 
     .status-rail-item {
       text-align: center;
@@ -1046,11 +1040,10 @@
           </div>
         </div>
 
-        <aside class="status-rail" id="status-rail" aria-label="Private, Clinic, and Closed courts">
+        <aside class="status-rail" id="status-rail" aria-label="Private and Clinic courts">
           <div class="status-rail-section rail-private" id="rail-privates"></div>
           <div class="status-rail-section rail-clinic" id="rail-clinics"></div>
-          <div class="status-rail-section rail-closed" id="rail-closed"></div>
-          <div class="status-rail-empty" id="rail-empty-hint">Mark courts Private, Clinic, or Closed to post them here.</div>
+          <div class="status-rail-empty" id="rail-empty-hint">Mark courts Private or Clinic to post them here. Closed courts appear on the Sessions board after Push Live.</div>
         </aside>
       </div>
     </section>
@@ -1439,26 +1432,23 @@
       return true;
     }
 
-    // Right-side posting list: Privates, Clinics, and Closed (mirrors TV sidebar pattern)
+    // Right-side posting list: Privates and Clinics only (Closed appears on sessions page after Push Live)
     function updateStatusRail() {
       const privates = [];
       const clinics = [];
-      const closed = [];
 
       ALL_COURT_NUMBERS.forEach(c => {
         const tier = getEffectiveTier(c);
         if (isPrivateTier(tier)) privates.push(c);
         else if (isClinicTier(tier)) clinics.push(c);
-        else if (isClosedTier(tier)) closed.push(c);
       });
 
       const hasPrivate = renderRailSection('rail-privates', 'Private Courts', privates, 'private');
       const hasClinic = renderRailSection('rail-clinics', 'Clinics', clinics, 'clinic');
-      const hasClosed = renderRailSection('rail-closed', 'Closed', closed, 'closed');
 
       const hint = document.getElementById('rail-empty-hint');
       if (hint) {
-        hint.style.display = (hasPrivate || hasClinic || hasClosed) ? 'none' : 'block';
+        hint.style.display = (hasPrivate || hasClinic) ? 'none' : 'block';
       }
     }
 
