@@ -568,8 +568,9 @@
       const sel = document.getElementById('session-select');
       sel.innerHTML = '';
       if (period) {
-        document.getElementById('period-pill').textContent =
-          `Period ${period.periodStart} → ${period.periodEnd} · reset ${period.nextResetSunday}`;
+        document.getElementById('period-pill').textContent = period.periodStart
+          ? `Open period · since ${period.periodStart}`
+          : 'Open period';
       }
       if (!sessions.length) {
         sel.innerHTML = '<option value="">No peak Open Play sessions found</option>';

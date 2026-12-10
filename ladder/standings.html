@@ -218,7 +218,7 @@
     </div>
   </header>
   <main>
-    <div class="scoring">+3 match win · +1 match loss · first to 11, win by 2 · resets every other Sunday</div>
+    <div class="scoring">+3 match win · +1 match loss · first to 11, win by 2 · open period</div>
     <div class="boards" id="boards"></div>
   </main>
   <footer>
@@ -363,9 +363,10 @@
       }
 
       const totalMatches = boards.reduce((n, b) => n + (b.matchCount || 0), 0);
+      const since = period.periodStart ? ` · since ${period.periodStart}` : '';
       document.getElementById('meta').innerHTML =
-        `<div><strong>Period</strong> ${period.periodStart || '—'} → ${period.periodEnd || '—'}</div>` +
-        `<div>Next reset <strong>${period.nextResetSunday || '—'}</strong> · ${totalMatches} matches</div>`;
+        `<div><strong>Open period</strong>${since}</div>` +
+        `<div>${totalMatches} matches</div>`;
 
       const root = document.getElementById('boards');
       const multi = boards.length > 1;
