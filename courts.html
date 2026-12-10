@@ -1703,8 +1703,10 @@
       let highP = highPlayers;
       let intP = intPlayers;
       let advBegP = advBegPlayers;
-      let highIntLabel = 'High Intermediate';
-      let intLabel = 'Intermediate';
+      // Keep every combined level name in the tally label (not just "…+") so staff
+      // can still see Advanced / Adv Beg when those groups share courts.
+      let highParts = ['High Intermediate'];
+      let intParts = ['Intermediate'];
 
       // Fold Advanced Beginner into Intermediate when they share the same courts
       if (advBegIntConsolidated) {
@@ -1713,6 +1715,7 @@
         advBegCourts = 0;
         advBegP = 0;
         showAdvBeg = false;
+        intParts = ['Intermediate', 'Advanced Beginner'];
       }
 
       // Fold Advanced into High Intermediate when consolidated / no dedicated Adv courts
@@ -1722,18 +1725,21 @@
         advCourts = 0;
         advP = 0;
         showAdv = false;
-        highIntLabel = 'High Intermediate+';
+        highParts = ['Advanced', 'High Intermediate'];
       }
 
-      // Dynamic naming: if no Advanced nor High Intermediate courts, Intermediate becomes Intermediate+
+      // Dynamic naming: if no Advanced nor High Intermediate courts, Intermediate absorbs them
       if (advCourts === 0 && highCourts === 0 && intCourts > 0) {
         intP += advP + highP;
         advP = 0;
         highP = 0;
         showAdv = false;
         showHigh = false;
-        intLabel = 'Intermediate+';
+        intParts = ['Advanced', 'High Intermediate', ...intParts];
       }
+
+      const highIntLabel = highParts.join(' / ');
+      const intLabel = intParts.join(' / ');
 
       const tiersConfig = [];
       if (showAdv) {
