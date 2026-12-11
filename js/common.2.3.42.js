@@ -1328,23 +1328,33 @@ function classifyStatusRailTier(titleOrMatch) {
   return null;
 }
 
+function isHighIntermediatePlusTitle(title) {
+  const t = String(title || '');
+  return /\bhigh\s*intermediate\s*\+/i.test(t) || /\bhigh\s*int\s*\+/i.test(t);
+}
+
+function isAdvancedLevelTitle(title) {
+  const t = String(title || '').toLowerCase();
+  if (/\bbeginner\b/.test(t) || /\bbeg\b/.test(t)) return false;
+  if (/\bhigh\s*intermediate\b/.test(t) || /\bhigh\s*int\b/.test(t)) return false;
+  return /\badvanced\b/.test(t) || /\badv\b/.test(t);
+}
+
 // Dynamic Tier Suffix Rules:
 // - If there is no Advanced, then High Intermediate becomes High Intermediate+
 // - If there is no Advanced nor High Intermediate, then Intermediate becomes Intermediate+
+// - High Intermediate+ already includes Advanced players, so omit a separate Advanced card
 function adjustTierTitlesWithPlus(sessionList) {
   if (!Array.isArray(sessionList) || sessionList.length === 0) return sessionList;
 
-  const hasAdvanced = sessionList.some(s => {
-    const t = String(s.title || '').toLowerCase();
-    return /\badvanced\b/.test(t) && !/\bbeginner\b/.test(t) && !/\bbeg\b/.test(t);
-  });
+  const hasAdvanced = sessionList.some(s => isAdvancedLevelTitle(s.title));
 
   const hasHighInt = sessionList.some(s => {
     const t = String(s.title || '').toLowerCase();
     return /\bhigh\s*intermediate\b/.test(t) || /\bhigh\s*int\b/.test(t);
   });
 
-  return sessionList.map(s => {
+  const titled = sessionList.map(s => {
     let title = s.title || '';
 
     // Rule 1: If there is no Advanced, High Intermediate becomes High Intermediate+
@@ -1362,6 +1372,10 @@ function adjustTierTitlesWithPlus(sessionList) {
 
     return { ...s, title };
   });
+
+  const hasHighIntPlus = titled.some(s => isHighIntermediatePlusTitle(s.title));
+  if (!hasHighIntPlus) return titled;
+  return titled.filter(s => !isAdvancedLevelTitle(s.title));
 }
 
 function applyCourtOverrides(eventMap, overridesList, currentMinutes) {
