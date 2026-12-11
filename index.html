@@ -411,6 +411,8 @@
         // Apply Dynamic Tier Suffix Rules:
         // - If there is no Advanced, then High Intermediate becomes High Intermediate+
         // - If there is no Advanced nor High Intermediate, then Intermediate becomes Intermediate+
+        // - When High Intermediate is shown with a plus, Advanced players are on that card,
+        //   so a separate Advanced card is omitted. Advanced stays when it is its own level.
         const activeSessions = (typeof adjustTierTitlesWithPlus === 'function')
           ? adjustTierTitlesWithPlus(sessions)
           : sessions;
