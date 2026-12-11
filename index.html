@@ -292,61 +292,43 @@
           window.currentEventMap = eventMap;
         }
 
+        const railKindOf = (titleOrMatch) => {
+          if (typeof classifyStatusRailTier === 'function') return classifyStatusRailTier(titleOrMatch);
+          const t = String(titleOrMatch || '').toLowerCase().trim();
+          if (!t) return null;
+          if (/\bclosed\b/.test(t) || /\boff\b/.test(t)) return 'closed';
+          if (/\bclinic[s]?\b/.test(t)) return 'clinic';
+          if (/\bprivate\b/.test(t) || /\breserved\b/.test(t) || /\breservation\b/.test(t)) return 'private';
+          return null;
+        };
+
         const sessions = [];
         const sidebarCourtsFromSessions = { private: new Set(), clinic: new Set(), closed: new Set() };
         Object.values(eventMap).forEach(ev => {
-          const railKind = (typeof classifyStatusRailTier === 'function')
-            ? classifyStatusRailTier(ev.title)
-            : null;
+          const railKind = railKindOf(ev.title);
           if (railKind) {
             (ev.courts || []).forEach(c => sidebarCourtsFromSessions[railKind].add(String(c)));
-            return;
           }
-          const resolvedQueue = resolveQueueLocation(ev.courts, ev.queueText, allCourtSets);
-          sessions.push({
-            title: ev.title,
-            courtsLabel: formatCourtsLabel(ev.courts, 'index'),
-            courtCount: ev.courts ? ev.courts.size : 0,
-            startTime: ev.startTime,
-            endTime: ev.endTime,
-            queueText: resolvedQueue
-          });
         });
 
         adHocSessions.forEach((ah) => {
           const rawName = ah.title || '';
           if (isExcludedSession(rawName, ah.courts)) return;
-
           const sMin = parseMinutes(ah.start);
           let eMin = parseMinutes(ah.end);
           if (eMin === 0) eMin = 24 * 60;
-
           if (currentMinutes >= sMin && currentMinutes < eMin) {
-            const railKind = (typeof classifyStatusRailTier === 'function')
-              ? classifyStatusRailTier(rawName)
-              : null;
-            const cSet = new Set(ah.courts.map(String));
+            const railKind = railKindOf(rawName);
             if (railKind) {
-              cSet.forEach(c => sidebarCourtsFromSessions[railKind].add(String(c)));
-              return;
+              (ah.courts || []).forEach(c => sidebarCourtsFromSessions[railKind].add(String(c)));
             }
-            sessions.push({
-              title: cleanTitle(ah.title),
-              courtsLabel: formatCourtsLabel(cSet, 'index'),
-              courtCount: cSet.size,
-              startTime: ah.startTimeIso || new Date().toISOString(),
-              endTime: ah.endTimeIso || new Date().toISOString(),
-              queueText: resolveQueueLocation(cSet, '', allCourtSets)
-            });
           }
         });
 
         // Court Manager overrides for Private / Clinic / Closed → right rail
         const sidebarCourtsFromOverrides = { private: new Set(), clinic: new Set(), closed: new Set() };
         (data.courtOverrides || []).forEach(ov => {
-          const kind = (typeof classifyStatusRailTier === 'function')
-            ? classifyStatusRailTier(ov.match)
-            : null;
+          const kind = railKindOf(ov.match);
           if (!kind || !Array.isArray(ov.courts) || ov.courts.length === 0) return;
           const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
           if (ov.date && ov.date !== todayIso) return;
@@ -362,6 +344,69 @@
           clinic: new Set([...sidebarCourtsFromSessions.clinic, ...sidebarCourtsFromOverrides.clinic]),
           closed: new Set([...sidebarCourtsFromSessions.closed, ...sidebarCourtsFromOverrides.closed])
         };
+
+        // Closed and Private stay on the right rail, including courts still listed on a regular session.
+        const hiddenFromGrid = new Set([
+          ...window.__statusRailCourts.closed,
+          ...window.__statusRailCourts.private
+        ]);
+        reservations.forEach(r => {
+          const sTime = r.startTime || r.StartTime;
+          const eTime = r.endTime || r.EndTime;
+          if (!isRunningAtTarget(sTime, eTime)) return;
+          extractSortedCourts(r.courts || r.Courts || r.CourtName || r.court).forEach(c => {
+            hiddenFromGrid.add(String(c));
+            window.__statusRailCourts.private.add(String(c));
+          });
+        });
+
+        const courtsVisibleOnGrid = (courts) => {
+          const original = Array.from(courts || []).map(String);
+          if (original.length === 0) return { courts: new Set(), drop: false };
+          const kept = original.filter(c => !hiddenFromGrid.has(String(c)));
+          return { courts: new Set(kept), drop: kept.length === 0 };
+        };
+
+        Object.values(eventMap).forEach(ev => {
+          const railKind = railKindOf(ev.title);
+          if (railKind) return;
+          const visible = courtsVisibleOnGrid(ev.courts);
+          if (visible.drop) return;
+          const resolvedQueue = resolveQueueLocation(visible.courts, ev.queueText, allCourtSets);
+          sessions.push({
+            title: ev.title,
+            courtsLabel: formatCourtsLabel(visible.courts, 'index'),
+            courtCount: visible.courts.size,
+            startTime: ev.startTime,
+            endTime: ev.endTime,
+            queueText: resolvedQueue
+          });
+        });
+
+        adHocSessions.forEach((ah) => {
+          const rawName = ah.title || '';
+          if (isExcludedSession(rawName, ah.courts)) return;
+
+          const sMin = parseMinutes(ah.start);
+          let eMin = parseMinutes(ah.end);
+          if (eMin === 0) eMin = 24 * 60;
+
+          if (currentMinutes >= sMin && currentMinutes < eMin) {
+            const railKind = railKindOf(rawName);
+            const cSet = new Set((ah.courts || []).map(String));
+            if (railKind) return;
+            const visible = courtsVisibleOnGrid(cSet);
+            if (visible.drop) return;
+            sessions.push({
+              title: cleanTitle(ah.title),
+              courtsLabel: formatCourtsLabel(visible.courts, 'index'),
+              courtCount: visible.courts.size,
+              startTime: ah.startTimeIso || new Date().toISOString(),
+              endTime: ah.endTimeIso || new Date().toISOString(),
+              queueText: resolveQueueLocation(visible.courts, '', allCourtSets)
+            });
+          }
+        });
 
         // Apply Dynamic Tier Suffix Rules:
         // - If there is no Advanced, then High Intermediate becomes High Intermediate+
@@ -457,8 +502,11 @@
           if (!isRunningAtTarget(sTime, eTime)) return;
 
           const courtNumbers = extractSortedCourts(r.courts || r.Courts || r.CourtName || r.court);
-          const courtLabel = courtNumbers.length > 0 ? courtNumbers.join(', ') : 'TBD';
-          courtNumbers.forEach(c => listedPrivateCourts.add(String(c)));
+          const freshCourts = courtNumbers.filter(c => !listedPrivateCourts.has(String(c)));
+          if (courtNumbers.length > 0 && freshCourts.length === 0) return;
+          const courtsToList = freshCourts.length > 0 ? freshCourts : courtNumbers;
+          const courtLabel = courtsToList.length > 0 ? courtsToList.join(', ') : 'TBD';
+          courtsToList.forEach(c => listedPrivateCourts.add(String(c)));
 
           const rawMember = (r.holderLabel || r.guestName || r.GuestName || r.contactName || r.ContactName || r.bookedBy || r.BookedBy || r.memberName || r.MemberName || r.title || r.reservedBy || '').trim();
 
