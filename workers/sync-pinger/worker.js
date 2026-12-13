@@ -347,6 +347,8 @@ export default {
 
                   const isStatusRailTier = (tier) => {
                     const t = String(tier || '').toLowerCase();
+                    // Private / Closed: rail via courtOverrides only (no synthetic schedule event).
+                    // Clinic: also courtOverrides-only here; Sessions board synthesizes a card client-side.
                     return /\bclinic[s]?\b/.test(t) || /\bprivate\b/.test(t) || /\breserved\b/.test(t) || /\bclosed\b/.test(t) || /\boff\b/.test(t);
                   };
 
@@ -460,7 +462,7 @@ export default {
                       });
 
                       // No registrations for this tier: still emit a session so boards show the courts.
-                      // Private / Clinic / Closed stay on the right-side rail via courtOverrides only.
+                      // Private / Closed stay on the right-side rail via courtOverrides only.
                       if (!tierMatched[tier] && sTime && endIso && !isStatusRailTier(tier)) {
                         const slug = groupSlugs[tier] || tier.toLowerCase().replace(/[^a-z0-9]+/g, '');
                         scheduleObj.events.push({
