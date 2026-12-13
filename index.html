@@ -66,10 +66,9 @@
       </div>
     </main>
 
-    <!-- Sidebar: 20% width — Privates, Clinics, Closed, then Court Hosts -->
+    <!-- Sidebar: 20% width — Privates, Closed, then Court Hosts (Clinics are session cards) -->
     <aside id="sidebar-container" style="width: 20%; display: none; flex-direction: column; gap: 1.6vh;">
       <div id="private-reservations-container" style="display: none;"></div>
-      <div id="clinic-courts-container" style="display: none;"></div>
       <div id="closed-courts-container" style="display: none;"></div>
       <div id="court-host-container" style="display: none;"></div>
     </aside>
@@ -92,7 +91,7 @@
     </div>
   </footer>
 
-  <script src="js/common.2.3.42.js"></script>
+  <script src="js/common.2.3.43.js"></script>
   <script>
     function fetchWithTimeout(url, opts = {}, timeoutMs = 6000) {
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -292,18 +291,18 @@
           window.currentEventMap = eventMap;
         }
 
+        // Private / Closed → right rail. Clinic is a regular session square.
         const railKindOf = (titleOrMatch) => {
           if (typeof classifyStatusRailTier === 'function') return classifyStatusRailTier(titleOrMatch);
           const t = String(titleOrMatch || '').toLowerCase().trim();
           if (!t) return null;
           if (/\bclosed\b/.test(t) || /\boff\b/.test(t)) return 'closed';
-          if (/\bclinic[s]?\b/.test(t)) return 'clinic';
           if (/\bprivate\b/.test(t) || /\breserved\b/.test(t) || /\breservation\b/.test(t)) return 'private';
           return null;
         };
 
         const sessions = [];
-        const sidebarCourtsFromSessions = { private: new Set(), clinic: new Set(), closed: new Set() };
+        const sidebarCourtsFromSessions = { private: new Set(), closed: new Set() };
         Object.values(eventMap).forEach(ev => {
           const railKind = railKindOf(ev.title);
           if (railKind) {
@@ -325,8 +324,8 @@
           }
         });
 
-        // Court Manager overrides for Private / Clinic / Closed → right rail
-        const sidebarCourtsFromOverrides = { private: new Set(), clinic: new Set(), closed: new Set() };
+        // Court Manager overrides for Private / Closed → right rail
+        const sidebarCourtsFromOverrides = { private: new Set(), closed: new Set() };
         (data.courtOverrides || []).forEach(ov => {
           const kind = railKindOf(ov.match);
           if (!kind || !Array.isArray(ov.courts) || ov.courts.length === 0) return;
@@ -341,7 +340,6 @@
 
         window.__statusRailCourts = {
           private: new Set([...sidebarCourtsFromSessions.private, ...sidebarCourtsFromOverrides.private]),
-          clinic: new Set([...sidebarCourtsFromSessions.clinic, ...sidebarCourtsFromOverrides.clinic]),
           closed: new Set([...sidebarCourtsFromSessions.closed, ...sidebarCourtsFromOverrides.closed])
         };
 
@@ -491,7 +489,7 @@
         console.error("Error updating sessions:", err);
       }
 
-      // 3. Private Reservations Bar (Directly Above Clinics / Closed / Court Hosts)
+      // 3. Private Reservations Bar (Directly Above Closed / Court Hosts)
       let activePrivatesCount = 0;
       try {
         const privContainer = document.getElementById('private-reservations-container');
@@ -545,8 +543,7 @@
         console.error("Error displaying private reservations:", err);
       }
 
-      // 3b. Clinics + Closed (Court Manager Push Live → right rail)
-      let activeClinicCount = 0;
+      // 3b. Closed (Court Manager Push Live → right rail). Clinics are session cards.
       let activeClosedCount = 0;
       try {
         const renderCourtListSection = (containerId, header, courtsSet) => {
@@ -566,18 +563,13 @@
           return courts.length;
         };
 
-        activeClinicCount = renderCourtListSection(
-          'clinic-courts-container',
-          'Clinics',
-          window.__statusRailCourts && window.__statusRailCourts.clinic
-        );
         activeClosedCount = renderCourtListSection(
           'closed-courts-container',
           'Closed',
           window.__statusRailCourts && window.__statusRailCourts.closed
         );
       } catch (err) {
-        console.error("Error displaying clinic/closed courts:", err);
+        console.error("Error displaying closed courts:", err);
       }
 
       // 4. Court Hosts Bar
@@ -626,7 +618,7 @@
       // 5. Sidebar visibility toggle
       const sidebarContainer = document.getElementById('sidebar-container');
       if (sidebarContainer) {
-        sidebarContainer.style.display = (activePrivatesCount > 0 || activeClinicCount > 0 || activeClosedCount > 0 || activeHostsCount > 0) ? 'flex' : 'none';
+        sidebarContainer.style.display = (activePrivatesCount > 0 || activeClosedCount > 0 || activeHostsCount > 0) ? 'flex' : 'none';
       }
     }
 
