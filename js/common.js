@@ -316,6 +316,60 @@ function is457Grouped(context) {
   return false;
 }
 
+// True when another active group already queues at Court 10 Paddle Rack.
+// Skips solo Court 8 sets (they are the candidate being redirected).
+function isCourt10PaddleRackAssigned(context, selfCourts) {
+  const selfKey = (() => {
+    if (!selfCourts) return '';
+    const nums = Array.from(selfCourts).map(n => parseInt(cleanCourtName(n), 10)).filter(n => !isNaN(n));
+    return nums.slice().sort((a, b) => a - b).join(',');
+  })();
+
+  const checkSet = (s) => {
+    if (!s) return false;
+    const cleanS = s instanceof Set ? s : new Set(Array.from(s || []).map(cleanCourtName));
+    const nums = Array.from(cleanS).map(n => parseInt(cleanCourtName(n), 10)).filter(n => !isNaN(n));
+    if (nums.length === 0) return false;
+
+    const key = nums.slice().sort((a, b) => a - b).join(',');
+    if (selfKey && key === selfKey) return false;
+    // Other solo Court 8 groups would also redirect under the same rule
+    if (nums.length === 1 && nums[0] === 8) return false;
+
+    // Resolve without context: Court 10 rack rules are composition-only, and
+    // skipping context avoids re-entering the Court 8 redirect rule.
+    const loc = resolveQueueLocation(cleanS, '', null);
+    return /court\s*10\s*paddle\s*rack/i.test(loc);
+  };
+
+  if (context) {
+    if (Array.isArray(context)) {
+      for (const item of context) {
+        if (checkSet(item instanceof Set ? item : (item && item.courts))) return true;
+      }
+    } else if (typeof context === 'object') {
+      for (const item of Object.values(context)) {
+        if (checkSet(item instanceof Set ? item : (item && item.courts))) return true;
+      }
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    if (window.allActiveCourtSets && Array.isArray(window.allActiveCourtSets)) {
+      for (const s of window.allActiveCourtSets) {
+        if (checkSet(s)) return true;
+      }
+    }
+    if (window.currentEventMap && typeof window.currentEventMap === 'object') {
+      for (const ev of Object.values(window.currentEventMap)) {
+        if (checkSet(ev && ev.courts)) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 function resolveQueueLocation(courtsSet, customText, context) {
   let location = '';
 
@@ -481,7 +535,14 @@ function resolveQueueLocation(courtsSet, customText, context) {
         if (nums[0] === 3) {
           location = 'Court 3 Table';
         } else if (nums[0] === 8) {
-          location = 'Court 10 Paddle Rack';
+          // Solo Court 8 normally queues at Court 10 Paddle Rack.
+          // When Court 10 rack is already taken and 4/5/7 are grouped
+          // (those queue at Court 4 Table, freeing Court 7 rack), use Court 7.
+          if (is457Grouped(context) && isCourt10PaddleRackAssigned(context, courtsSet)) {
+            location = 'Court 7 Paddle Rack';
+          } else {
+            location = 'Court 10 Paddle Rack';
+          }
         } else if ([2, 5, 6].includes(nums[0])) {
           location = 'Court 6 Paddle Rack';
         } else if ([1, 4, 7, 9, 12].includes(nums[0])) {
