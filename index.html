@@ -191,6 +191,17 @@
       const [nyH, nyM] = nyTimeStr.split(':').map(Number);
       const currentMinutes = (nyH || 0) * 60 + (nyM || 0);
 
+      const nyWallParts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      }).formatToParts(now);
+      const nyWallHour = parseInt((nyWallParts.find(p => p.type === 'hour') || {}).value, 10);
+      const nyWallMinute = parseInt((nyWallParts.find(p => p.type === 'minute') || {}).value, 10);
+      const nyWallMinutes = ((nyWallHour === 24 ? 0 : nyWallHour) || 0) * 60 + (nyWallMinute || 0);
+      const todayNyIso = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
       const parseMinutes = (val) => {
         if (!val) return 0;
         const parts = String(val).trim().split(':').map(Number);
@@ -437,10 +448,45 @@
         container.innerHTML = '';
 
         if (activeSessions.length === 0) {
+          // Overnight cards drop at 12:45 AM because 23:59 ends are treated as 1:00 AM
+          // and the default board looks 15 minutes ahead. Keep the all-night empty line
+          // until the first morning session would appear on this board.
+          let firstMorningStartMin = null;
+          const considerMorningStart = (startIso, title, courts) => {
+            if (!startIso || isExcludedSession(title, courts)) return;
+            if (railKindOf(title)) return;
+            const startStr = String(startIso);
+            if (startStr.slice(0, 10) !== todayNyIso) return;
+            const startMin = parseMinutes(startStr.slice(11, 16));
+            if (firstMorningStartMin === null || startMin < firstMorningStartMin) {
+              firstMorningStartMin = startMin;
+            }
+          };
+          events.forEach(e => considerMorningStart(
+            e.startTime || e.startTimeIso || e.StartTime,
+            e.title || e.DivisionName || e.EventName || e.category || '',
+            e.courts || e.Courts
+          ));
+          adHocSessions.forEach(ah => considerMorningStart(
+            ah.startTimeIso || (ah.start ? `${todayNyIso}T${ah.start}:00` : ''),
+            ah.title || '',
+            ah.courts
+          ));
+          // Live weekend/weekday boards start at 7:00 AM when the schedule has no earlier session.
+          if (firstMorningStartMin === null) firstMorningStartMin = 7 * 60;
+          const appliedLookaheadMin = (urlParams.has('time') && !urlParams.has('ahead'))
+            ? 0
+            : (Number.isFinite(lookaheadMinutes) ? lookaheadMinutes : 15);
+          const morningAppearMin = Math.max(0, firstMorningStartMin - appliedLookaheadMin);
+          const showAllNightOpenQueueing = nyWallMinutes >= (0 * 60 + 45) && nyWallMinutes < morningAppearMin;
+          const emptySessionsTitle = showAllNightOpenQueueing
+            ? 'IPX Pickleball All-Night. Open queueing.'
+            : 'No Active Sessions';
+
           container.className = '';
           container.innerHTML = `
             <div class="no-sessions">
-              <h2>No Active Sessions</h2>
+              <h2>${emptySessionsTitle}</h2>
             </div>
           `;
         } else {
