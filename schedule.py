@@ -290,7 +290,8 @@ def render_gantt_chart(week_id, shifts, days, title, output_path, palette):
                 shift_col[id(s)] = len(columns)
                 columns.append([s])
 
-        num_cols = max(len(columns), 1)
+        # Always use at least two half-width lanes, even if only one person is on that day.
+        num_cols = max(len(columns), 2)
         col_width = (1.0 - 2 * track_padding) / num_cols
 
         for s in d_shifts:
@@ -320,9 +321,7 @@ def render_gantt_chart(week_id, shifts, days, title, output_path, palette):
             x_center = x_left + (width / 2.0)
 
             # Scale font to ensure text fits inside horizontal columns
-            if num_cols == 1:
-                font_size = 12.0
-            elif num_cols == 2:
+            if num_cols <= 2:
                 font_size = 11.0
             elif num_cols == 3:
                 font_size = 10.0
