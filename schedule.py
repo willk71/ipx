@@ -20,6 +20,11 @@ DATA_DIR = os.path.abspath("data")
 SCHEDULES_DIR = os.path.abspath("schedules")
 SCHEDULES_JSON_PATH = os.path.join(DATA_DIR, "staff_schedules.json")
 
+# Staff shown in a sidebar instead of the main team grid / hours total.
+SIDEBAR_STAFF = ["Richard"]
+UNPAID_LUNCH_HOURS = 0.5
+LUNCH_ELIGIBLE_SHIFT_HOURS = 6.0
+
 # Default distinct color palette for staff members
 DEFAULT_PALETTE = {
     "Carlos": "#1E5F8A",
@@ -245,17 +250,133 @@ def format_compact_time(t_dec):
     return f"{dh}:{m:02d}{suffix}"
 
 
+def is_sidebar_staff(name):
+    return name in SIDEBAR_STAFF
+
+
+def split_sidebar_shifts(shifts):
+    grid_shifts = [s for s in shifts if not is_sidebar_staff(s["name"])]
+    sidebar_shifts = [s for s in shifts if is_sidebar_staff(s["name"])]
+    return grid_shifts, sidebar_shifts
+
+
+def sidebar_hour_totals(shifts):
+    clock_hours = sum(s["end"] - s["start"] for s in shifts)
+    lunch_count = sum(
+        1 for s in shifts if (s["end"] - s["start"]) >= LUNCH_ELIGIBLE_SHIFT_HOURS
+    )
+    paid_hours = clock_hours - (lunch_count * UNPAID_LUNCH_HOURS)
+    return clock_hours, paid_hours, lunch_count
+
+
+def team_totals_from_stats(stats):
+    team_stats = {
+        name: values for name, values in (stats or {}).items()
+        if not is_sidebar_staff(name)
+    }
+    total_hours = sum(st["hours"] for st in team_stats.values())
+    total_shifts = sum(st["shifts"] for st in team_stats.values())
+    return total_hours, total_shifts
+
+
 # -------------------------------------------------------------
 # Gantt Chart Renderer
 # High-DPI, large-text, publication-quality shift schedule chart
 # -------------------------------------------------------------
+def render_sidebar_panel(side_ax, sidebar_shifts, days, palette):
+    side_ax.set_xlim(0, 1)
+    side_ax.set_ylim(0, 1)
+    side_ax.axis("off")
+    side_ax.set_facecolor("#F8F9FA")
+
+    panel = patches.FancyBboxPatch(
+        (0.04, 0.04), 0.92, 0.92,
+        boxstyle="round,pad=0.012,rounding_size=0.03",
+        facecolor="#FFFFFF", edgecolor="#CBD5E1", linewidth=1.3,
+        transform=side_ax.transAxes, zorder=1
+    )
+    side_ax.add_patch(panel)
+
+    people = []
+    for name in SIDEBAR_STAFF:
+        person_shifts = [s for s in sidebar_shifts if s["name"] == name]
+        if person_shifts:
+            people.append((name, person_shifts))
+
+    y = 0.90
+    for name, person_shifts in people:
+        color = palette.get(name, "#0284C7")
+        side_ax.add_patch(patches.FancyBboxPatch(
+            (0.10, y - 0.018), 0.08, 0.028,
+            boxstyle="round,pad=0.002,rounding_size=0.008",
+            facecolor=color, edgecolor="#0F172A", linewidth=0.8,
+            transform=side_ax.transAxes, zorder=2
+        ))
+        side_ax.text(
+            0.21, y, name,
+            transform=side_ax.transAxes, ha="left", va="center",
+            fontsize=15, fontweight="bold", color="#0F172A", zorder=3
+        )
+        y -= 0.055
+        side_ax.plot(
+            [0.10, 0.90], [y + 0.018, y + 0.018],
+            transform=side_ax.transAxes, color="#E2E8F0", linewidth=1.0, zorder=2
+        )
+
+        for shift in sorted(person_shifts, key=lambda s: s["day"]):
+            day_label = days[shift["day"]] if shift["day"] < len(days) else f"Day {shift['day'] + 1}"
+            side_ax.text(
+                0.10, y, day_label,
+                transform=side_ax.transAxes, ha="left", va="center",
+                fontsize=12, fontweight="bold", color="#334155", zorder=3
+            )
+            side_ax.text(
+                0.90, y, shift.get("label") or format_hour_decimal_label(shift["start"], shift["end"]),
+                transform=side_ax.transAxes, ha="right", va="center",
+                fontsize=11, fontweight="bold", color="#0F172A", zorder=3
+            )
+            y -= 0.048
+
+        clock_hours, paid_hours, lunch_count = sidebar_hour_totals(person_shifts)
+        y -= 0.012
+        side_ax.plot(
+            [0.10, 0.90], [y + 0.022, y + 0.022],
+            transform=side_ax.transAxes, color="#E2E8F0", linewidth=1.0, zorder=2
+        )
+        side_ax.text(
+            0.10, y, f"Clock hours: {clock_hours:.1f}h",
+            transform=side_ax.transAxes, ha="left", va="center",
+            fontsize=11.5, fontweight="bold", color="#0F172A", zorder=3
+        )
+        y -= 0.042
+        lunch_note = (
+            f"Paid hours: {paid_hours:.1f}h"
+            if lunch_count == 0
+            else f"Paid hours: {paid_hours:.1f}h  ({lunch_count}×30m lunch)"
+        )
+        side_ax.text(
+            0.10, y, lunch_note,
+            transform=side_ax.transAxes, ha="left", va="center",
+            fontsize=11.5, fontweight="bold", color="#0F172A", zorder=3
+        )
+        y -= 0.07
+
+
 def render_gantt_chart(week_id, shifts, days, title, output_path, palette):
+    grid_shifts, sidebar_shifts = split_sidebar_shifts(shifts)
     day_shifts = {d: [] for d in range(7)}
-    for s in shifts:
+    for s in grid_shifts:
         day_shifts[s["day"]].append(s)
 
     # High-resolution figure with comfortable margins for readability
-    fig, ax = plt.subplots(figsize=(20, 11.8), dpi=180)
+    if sidebar_shifts:
+        fig = plt.figure(figsize=(24.4, 11.8), dpi=180)
+        grid = fig.add_gridspec(1, 2, width_ratios=[20.0, 4.4], wspace=0.06)
+        ax = fig.add_subplot(grid[0, 0])
+        side_ax = fig.add_subplot(grid[0, 1])
+    else:
+        fig, ax = plt.subplots(figsize=(20, 11.8), dpi=180)
+        side_ax = None
     fig.patch.set_facecolor("#F8F9FA")
     ax.set_facecolor("#FFFFFF")
 
@@ -374,9 +495,9 @@ def render_gantt_chart(week_id, shifts, days, title, output_path, palette):
         spine.set_linewidth(1.3)
 
     # Title & Legend
-    plt.title(title, fontsize=18, fontweight="bold", pad=28, color="#0F172A")
+    ax.set_title(title, fontsize=18, fontweight="bold", pad=28, color="#0F172A")
 
-    people_in_shifts = sorted(list(set(s["name"] for s in shifts)))
+    people_in_shifts = sorted(list(set(s["name"] for s in grid_shifts)))
     legend_handles = [
         patches.Patch(
             facecolor=palette.get(p, "#3B82F6"),
@@ -389,13 +510,17 @@ def render_gantt_chart(week_id, shifts, days, title, output_path, palette):
 
     ax.legend(
         handles=legend_handles, loc="lower center", bbox_to_anchor=(0.5, -0.075),
-        ncol=min(len(people_in_shifts), 6), frameon=True,
+        ncol=min(len(people_in_shifts), 6) if people_in_shifts else 1, frameon=True,
         facecolor="#FFFFFF", edgecolor="#CBD5E1",
         fontsize=12, title="Team Members", title_fontsize=13
     )
 
-    plt.tight_layout()
-    plt.subplots_adjust(bottom=0.07, top=0.91)
+    if side_ax is not None:
+        render_sidebar_panel(side_ax, sidebar_shifts, days, palette)
+        fig.subplots_adjust(left=0.055, right=0.985, bottom=0.10, top=0.90, wspace=0.08)
+    else:
+        plt.tight_layout()
+        plt.subplots_adjust(bottom=0.07, top=0.91)
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     plt.savefig(output_path, dpi=180, bbox_inches="tight")
@@ -439,8 +564,7 @@ def register_week(week_id, shifts, days, title, label, palette=None):
         stats[n]["hours"] += s["end"] - s["start"]
         stats[n]["shifts"] += 1
 
-    total_hours = sum(st["hours"] for st in stats.values())
-    total_shifts = sum(st["shifts"] for st in stats.values())
+    total_hours, total_shifts = team_totals_from_stats(stats)
 
     # Generate image for this week
     week_img_filename = f"schedule_{week_id}.png"
@@ -1056,6 +1180,7 @@ def generate_schedule_html():
   <script>
     const SCHEDULE_DATA = {weeks_json_str};
     const TARGET_HASH = "{PASSCODE_HASH}";
+    const SIDEBAR_STAFF = {json.dumps(SIDEBAR_STAFF)};
     let activeWeekId = SCHEDULE_DATA.current_week || Object.keys(SCHEDULE_DATA.weeks || {{}})[0];
 
     const overlay = document.getElementById('auth-overlay');
@@ -1118,8 +1243,13 @@ def generate_schedule_html():
       // Update stats cards
       statsContainer.innerHTML = '';
       const stats = week.stats || {{}};
+      let teamHours = 0;
+      let teamShifts = 0;
       Object.keys(stats).forEach(name => {{
+        if (SIDEBAR_STAFF.includes(name)) return;
         const s = stats[name];
+        teamHours += s.hours;
+        teamShifts += s.shifts;
         const card = document.createElement('div');
         card.className = 'stat-card';
         card.innerHTML = `
@@ -1141,7 +1271,7 @@ def generate_schedule_html():
         <div class="stat-chip" style="background-color: var(--theme-accent);"></div>
         <div class="stat-info">
           <span class="stat-name" style="color: var(--theme-accent);">Total Team</span>
-          <span class="stat-hours"><strong style="color: #ffffff;">${{week.total_hours.toFixed(1)}}h</strong> &bull; ${{week.total_shifts}} shifts</span>
+          <span class="stat-hours"><strong style="color: #ffffff;">${{teamHours.toFixed(1)}}h</strong> &bull; ${{teamShifts}} shifts</span>
         </div>
       `;
       statsContainer.appendChild(totalCard);

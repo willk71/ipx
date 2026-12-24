@@ -765,8 +765,8 @@
         "Jordan": "#D97706",
         "Chris": "#059669"
       },
-      "total_hours": 161.0,
-      "total_shifts": 26,
+      "total_hours": 130.0,
+      "total_shifts": 22,
       "stats": {
         "Carlos": {
           "hours": 40.5,
@@ -1019,8 +1019,8 @@
         "Jordan": "#D97706",
         "Chris": "#059669"
       },
-      "total_hours": 143.5,
-      "total_shifts": 23,
+      "total_hours": 104.5,
+      "total_shifts": 18,
       "stats": {
         "Carlos": {
           "hours": 1.0,
@@ -1253,8 +1253,8 @@
         "Chris": "#059669",
         "Ashanti": "#0D9488"
       },
-      "total_hours": 155.5,
-      "total_shifts": 24,
+      "total_hours": 116.5,
+      "total_shifts": 19,
       "stats": {
         "Johnpaul": {
           "hours": 16.0,
@@ -1494,8 +1494,8 @@
         "Chris": "#059669",
         "Ashanti": "#0D9488"
       },
-      "total_hours": 175.0,
-      "total_shifts": 26,
+      "total_hours": 136.0,
+      "total_shifts": 21,
       "stats": {
         "Carl": {
           "hours": 38.0,
@@ -1749,8 +1749,8 @@
         "Chris": "#059669",
         "Ashanti": "#0D9488"
       },
-      "total_hours": 156.5,
-      "total_shifts": 24,
+      "total_hours": 117.5,
+      "total_shifts": 19,
       "stats": {
         "Carl": {
           "hours": 23.5,
@@ -1990,8 +1990,8 @@
         "Chris": "#059669",
         "Ashanti": "#0D9488"
       },
-      "total_hours": 167.5,
-      "total_shifts": 27,
+      "total_hours": 128.0,
+      "total_shifts": 22,
       "stats": {
         "Carl": {
           "hours": 31.0,
@@ -2254,8 +2254,8 @@
         "Ashanti": "#0D9488",
         "Brakia": "#7C3AED"
       },
-      "total_hours": 178.0,
-      "total_shifts": 28,
+      "total_hours": 138.5,
+      "total_shifts": 23,
       "stats": {
         "Carl": {
           "hours": 23.5,
@@ -2710,8 +2710,8 @@
         "Ashanti": "#0D9488",
         "Brakia": "#7C3AED"
       },
-      "total_hours": 168.0,
-      "total_shifts": 27,
+      "total_hours": 135.5,
+      "total_shifts": 23,
       "stats": {
         "Carl": {
           "hours": 20.5,
@@ -2979,8 +2979,8 @@
         "Ashanti": "#0D9488",
         "Brakia": "#7C3AED"
       },
-      "total_hours": 172.5,
-      "total_shifts": 27,
+      "total_hours": 131.5,
+      "total_shifts": 22,
       "stats": {
         "Carl": {
           "hours": 20.5,
@@ -3213,6 +3213,7 @@
   }
 };
     const TARGET_HASH = "c55f0253dcb8aa5fccdb111785e5e38158cad6568778efb0d06b46c40e3d781a";
+    const SIDEBAR_STAFF = ["Richard"];
     let activeWeekId = SCHEDULE_DATA.current_week || Object.keys(SCHEDULE_DATA.weeks || {})[0];
 
     const overlay = document.getElementById('auth-overlay');
@@ -3275,8 +3276,13 @@
       // Update stats cards
       statsContainer.innerHTML = '';
       const stats = week.stats || {};
+      let teamHours = 0;
+      let teamShifts = 0;
       Object.keys(stats).forEach(name => {
+        if (SIDEBAR_STAFF.includes(name)) return;
         const s = stats[name];
+        teamHours += s.hours;
+        teamShifts += s.shifts;
         const card = document.createElement('div');
         card.className = 'stat-card';
         card.innerHTML = `
@@ -3298,7 +3304,7 @@
         <div class="stat-chip" style="background-color: var(--theme-accent);"></div>
         <div class="stat-info">
           <span class="stat-name" style="color: var(--theme-accent);">Total Team</span>
-          <span class="stat-hours"><strong style="color: #ffffff;">${week.total_hours.toFixed(1)}h</strong> &bull; ${week.total_shifts} shifts</span>
+          <span class="stat-hours"><strong style="color: #ffffff;">${teamHours.toFixed(1)}h</strong> &bull; ${teamShifts} shifts</span>
         </div>
       `;
       statsContainer.appendChild(totalCard);
