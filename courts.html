@@ -1183,6 +1183,16 @@
       }
     }
 
+    // Court Manager session list: Open Play, drilling, intro, and other court sessions stay.
+    // Omit only when the session itself is a clinic, a hosts session, or a gated session.
+    function isOmittedCourtManagerSession(title) {
+      const titleStr = String(title || '');
+      if (/\bclinic[s]?\b/i.test(titleStr)) return true;
+      if (/\bhosts?\b/i.test(titleStr)) return true;
+      if (/\bgated\b/i.test(titleStr)) return true;
+      return false;
+    }
+
     // Parse sessions for today
     function parseTodaySessions() {
       const dropdown = document.getElementById('session-dropdown');
@@ -1204,6 +1214,7 @@
       for (const [id, ev] of Object.entries(events)) {
         (ev.sessions || []).forEach(s => {
           if (s.startTime && s.startTime.startsWith(todayIso)) {
+            if (isOmittedCourtManagerSession(ev.title)) return;
             const key = `${id}_${s.startTime}`;
             sessionsMap[key] = {
               sessionKey: key,
@@ -1224,6 +1235,7 @@
       if (cachedSchedule && cachedSchedule.events) {
         cachedSchedule.events.forEach(e => {
           if (e.startTime && e.startTime.startsWith(todayIso)) {
+            if (isOmittedCourtManagerSession(e.title)) return;
             const baseId = String(e.eventId || '').split('_')[0];
             const key = `${baseId}_${e.startTime}`;
             if (!sessionsMap[key]) {
