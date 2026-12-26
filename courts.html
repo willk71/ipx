@@ -1087,15 +1087,14 @@
       }
     }
 
-    // Court Manager session list: Open Play, drilling, and other court sessions stay.
-    // Clinics, hosts/guests, and gated sessions are not staff court-assignment sessions.
-    function isOmittedCourtManagerSession(title, courts) {
+    // Court Manager session list: Open Play, drilling, intro, and other court sessions stay.
+    // Omit only when the session itself is a clinic, a hosts session, or a gated session.
+    function isOmittedCourtManagerSession(title) {
       const titleStr = String(title || '');
       if (/\bclinic[s]?\b/i.test(titleStr)) return true;
       if (/\bhosts?\b/i.test(titleStr)) return true;
       if (/\bgated\b/i.test(titleStr)) return true;
-      const courtsArr = Array.isArray(courts) ? courts : (courts ? Array.from(courts) : []);
-      return courtsArr.some(c => /\b(hosts?|guests?)\b/i.test(String(c && c.CourtName ? c.CourtName : c)));
+      return false;
     }
 
     // Parse sessions for today
@@ -1119,7 +1118,7 @@
       for (const [id, ev] of Object.entries(events)) {
         (ev.sessions || []).forEach(s => {
           if (s.startTime && s.startTime.startsWith(todayIso)) {
-            if (isOmittedCourtManagerSession(ev.title, s.courts)) return;
+            if (isOmittedCourtManagerSession(ev.title)) return;
             const key = `${id}_${s.startTime}`;
             sessionsMap[key] = {
               sessionKey: key,
@@ -1140,7 +1139,7 @@
       if (cachedSchedule && cachedSchedule.events) {
         cachedSchedule.events.forEach(e => {
           if (e.startTime && e.startTime.startsWith(todayIso)) {
-            if (isOmittedCourtManagerSession(e.title, e.courts)) return;
+            if (isOmittedCourtManagerSession(e.title)) return;
             const baseId = String(e.eventId || '').split('_')[0];
             const key = `${baseId}_${e.startTime}`;
             if (!sessionsMap[key]) {
