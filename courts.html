@@ -682,6 +682,29 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
       padding: 6px 12px;
       border-radius: 8px;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    a.tally-card {
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    a.tally-card:hover {
+      background: rgba(255, 255, 255, 0.10);
+      border-color: rgba(255, 214, 10, 0.45);
+    }
+
+    .board-time-pill {
+      font-size: 0.75rem;
+      background: rgba(255, 214, 10, 0.12);
+      color: #ffd60a;
+      border: 1px solid rgba(255, 214, 10, 0.35);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+      white-space: nowrap;
     }
 
     .tally-dot {
@@ -865,6 +888,7 @@
       <span class="brand-divider">/</span>
       <h1 class="page-title">Court Manager</h1>
       <span style="font-size: 0.75rem; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); padding: 2px 8px; border-radius: 6px; font-weight: 700;">LIVE</span>
+      <span id="board-time-pill" class="board-time-pill">Board: --</span>
     </div>
 
     <div class="header-links">
@@ -979,6 +1003,77 @@
     let activeSessionKey = '';
     let currentSessionData = null;
 
+    function isManagerPreview() {
+      return (typeof urlParams !== 'undefined') && (urlParams.has('ahead') || urlParams.has('time'));
+    }
+
+    // Clock now, unless the manager URL is looking ahead or at an explicit time.
+    // Default Court Manager stays on the live clock so court assignment is unchanged.
+    function getManagerTargetTime() {
+      const now = new Date();
+      if (typeof urlParams !== 'undefined' && urlParams.has('time') && typeof explicitTargetDate !== 'undefined' && explicitTargetDate) {
+        const base = new Date(explicitTargetDate);
+        if (urlParams.has('ahead') && Number.isFinite(lookaheadMinutes)) {
+          return new Date(base.getTime() + lookaheadMinutes * 60 * 1000);
+        }
+        return base;
+      }
+      if (typeof urlParams !== 'undefined' && urlParams.has('ahead') && Number.isFinite(lookaheadMinutes)) {
+        return new Date(now.getTime() + lookaheadMinutes * 60 * 1000);
+      }
+      return now;
+    }
+
+    function formatBoardTime(date) {
+      return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+
+    function updateBoardTimePill() {
+      const pill = document.getElementById('board-time-pill');
+      if (!pill) return;
+      const target = getManagerTargetTime();
+      const timeStr = formatBoardTime(target);
+      if (typeof urlParams !== 'undefined' && urlParams.has('ahead') && Number.isFinite(lookaheadMinutes)) {
+        pill.textContent = `Board: ${timeStr} · ${lookaheadMinutes} min ahead`;
+      } else {
+        pill.textContent = `Board: ${timeStr}`;
+      }
+    }
+
+    function sessionContainsTime(session, when) {
+      if (!session || !when) return false;
+      const start = new Date(session.startTime);
+      let end = new Date(session.endTime);
+      if (end.getHours() === 23 && end.getMinutes() === 59) {
+        end = new Date(end.getTime() + 61 * 60 * 1000);
+      }
+      return when >= start && when <= end;
+    }
+
+    // Roster links must use the time Court Manager is showing, including ahead.
+    // If staff picked a different session, use a time inside that session.
+    function getRosterLinkTime() {
+      const target = getManagerTargetTime();
+      if (currentSessionData && sessionContainsTime(currentSessionData, target)) {
+        return target;
+      }
+      if (currentSessionData && currentSessionData.startTime) {
+        return new Date(currentSessionData.startTime);
+      }
+      return target;
+    }
+
+    function isRosterLevelTally(name) {
+      return !/^(Private|Closed|Clinic)$/i.test(String(name || '').trim());
+    }
+
+    function rosterUrlForLevel(levelName) {
+      const params = new URLSearchParams();
+      params.set('level', levelName);
+      params.set('time', formatBoardTime(getRosterLinkTime()));
+      return `rosters.html?${params.toString()}`;
+    }
+
     // Local court selection map for the active session: { '1': 'Intermediate', '2': 'AUTO', ... }
     let courtSelectionState = {};
     let dynamicAllocations = {}; // { 'Advanced': ['11', '12'], ... }
@@ -1022,6 +1117,7 @@
       document.getElementById('auth-overlay').style.display = 'none';
       document.getElementById('main-content').style.display = 'block';
       document.getElementById('balance-bar').style.display = 'flex';
+      updateBoardTimePill();
       fetchLiveData();
     }
 
@@ -1155,13 +1251,17 @@
       }
 
       const now = new Date();
+      const target = getManagerTargetTime();
+      const lookingAhead = isManagerPreview();
+      updateBoardTimePill();
       let bestActiveKey = currentSessionsList[0].sessionKey;
 
       currentSessionsList.forEach(s => {
         const sDate = new Date(s.startTime);
         const eDate = new Date(s.endTime);
         const isNow = now >= sDate && now <= eDate;
-        if (isNow) bestActiveKey = s.sessionKey;
+        const isAtTarget = target >= sDate && target <= eDate;
+        if (lookingAhead ? isAtTarget : isNow) bestActiveKey = s.sessionKey;
 
         const timeStr = `${formatTime(s.startTime, false)} - ${formatTime(s.endTime, true)}`;
         const cleanT = (s.title || 'Session').replace(/^(?:Lunch\s+Break|Afternoon)(?:\s+Open\s+Play)?\s*[-–—|:]\s*/i, '');
@@ -1600,8 +1700,18 @@
 
       tiersConfig.forEach(t => {
         const ratio = t.courts > 0 ? (t.players / t.courts).toFixed(1) : (t.players > 0 ? '⚠️ 0' : '0');
-        const card = document.createElement('div');
+        const openRoster = isRosterLevelTally(t.name);
+        const card = document.createElement(openRoster ? 'a' : 'div');
         card.className = 'tally-card';
+        if (openRoster) {
+          card.href = rosterUrlForLevel(t.name);
+          card.target = '_blank';
+          card.rel = 'noopener';
+          card.title = `Open ${t.name} roster for ${formatBoardTime(getRosterLinkTime())}`;
+          card.addEventListener('click', () => {
+            card.href = rosterUrlForLevel(t.name);
+          });
+        }
         card.innerHTML = `
           <div class="tally-dot" style="background-color: ${t.color};"></div>
           <div class="tally-info">
@@ -1760,6 +1870,7 @@
 
     // Check auth on load
     window.addEventListener('DOMContentLoaded', checkAuth);
+    setInterval(updateBoardTimePill, 15000);
   </script>
 </body>
 </html>
