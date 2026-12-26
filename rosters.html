@@ -74,7 +74,9 @@
           document.getElementById('data-refresh-time').textContent = `Data Sync: ${syncDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}`;
         }
 
-        const targetTime = new Date(now.getTime() + lookaheadMinutes * 60 * 1000);
+        const baseForTarget = (typeof explicitTargetDate !== 'undefined' && explicitTargetDate !== null) ? new Date(explicitTargetDate) : now;
+        const timeOffset = (urlParams.has('time') && !urlParams.has('ahead')) ? 0 : (lookaheadMinutes * 60 * 1000);
+        const targetTime = new Date(baseForTarget.getTime() + timeOffset);
         const targetTimeString = targetTime.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
 
         applyDynamicTheme(targetTime);
@@ -204,6 +206,21 @@
           });
         });
 
+        const levelParam = (urlParams.get('level') || '').trim();
+        if (levelParam) {
+          const levelParts = levelParam.split(/\s*[\/,|]\s*/).map(s => s.trim()).filter(Boolean);
+          const matchesLevel = (title) => {
+            if (typeof matchesTierStrict !== 'function') {
+              const t = String(title || '').toLowerCase();
+              return levelParts.some(part => t.includes(part.toLowerCase()));
+            }
+            return levelParts.some(part => matchesTierStrict(title, part));
+          };
+          for (let i = sessions.length - 1; i >= 0; i--) {
+            if (!matchesLevel(sessions[i].title)) sessions.splice(i, 1);
+          }
+        }
+
         let bestWindowTag = '';
         if (sessions.length > 0) {
           const windowCounts = {};
@@ -216,8 +233,8 @@
         }
 
         const subtitleText = isPreview 
-          ? `Rosters (${targetTimeString} Preview)` 
-          : 'Rosters';
+          ? `Rosters${levelParam ? ' · ' + levelParam : ''} (${targetTimeString} Preview)` 
+          : (levelParam ? `Rosters · ${levelParam}` : 'Rosters');
 
         const titleEl = document.getElementById('header-title');
         titleEl.innerHTML = `<span>Welcome to IPX!</span><span class="header-separator">&ndash;</span><span>${subtitleText}</span>${bestWindowTag}`;
