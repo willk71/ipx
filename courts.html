@@ -1183,11 +1183,12 @@
       }
     }
 
-    // Court Manager session list: Open Play, drilling, intro, and other court sessions stay.
-    // Omit only when the session itself is a clinic, a hosts session, or a gated session.
+    // Court Manager session list: Open Play, drill socials, intro, and other court sessions stay.
+    // Omit clinics (including Drilling Workshop), hosts sessions, and gated sessions.
     function isOmittedCourtManagerSession(title) {
       const titleStr = String(title || '');
       if (/\bclinic[s]?\b/i.test(titleStr)) return true;
+      if (/\bdrilling\s+workshop\b/i.test(titleStr)) return true;
       if (/\bhosts?\b/i.test(titleStr)) return true;
       if (/\bgated\b/i.test(titleStr)) return true;
       return false;
