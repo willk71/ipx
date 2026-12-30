@@ -357,6 +357,15 @@ function resolveQueueLocation(courtsSet, customText, context) {
         return '📍 - Court 6 Paddle Rack';
       }
 
+      // Courts 1, 2, 5, 6 queue at Court 1 Paddle Rack
+      // (must run before the broader 1/2/3/5/6 Court 6 subset rule below)
+      if (
+        nums.length === 4 &&
+        nums.includes(1) && nums.includes(2) && nums.includes(5) && nums.includes(6)
+      ) {
+        return '📍 - Court 1 Paddle Rack';
+      }
+
       // Courts 1, 2, 3, 6 (or subsets containing 6, and 2, 3, 5, 6) queue at Court 6 Paddle Rack
       if (
         (courtsSet.has('1') && courtsSet.has('2') && courtsSet.has('3') && courtsSet.has('6')) ||
