@@ -11,6 +11,33 @@ def clean_event_title(title):
     t = re.sub(r'\s{2,}', ' ', t).strip()
     return t
 
+def _event_date(iso_str):
+    s = str(iso_str or '').strip()
+    return s[:10] if len(s) >= 10 else ''
+
+def collect_live_starts(events_by_id):
+    """Map (eventId, YYYY-MM-DD) -> set of startTime values from the current CR pull."""
+    live = {}
+    for s_data in (events_by_id or {}).values():
+        e_id = str(s_data.get('eventId') or '').strip()
+        s_time = str(s_data.get('startTime') or '').strip()
+        day = _event_date(s_time)
+        if e_id and day and s_time:
+            live.setdefault((e_id, day), set()).add(s_time)
+    return live
+
+def is_rescheduled_stale_session(event_id, start_time, live_starts):
+    """True when CR now lists this event on the same date at a different start, and not this one."""
+    e_id = str(event_id or '').strip()
+    s_time = str(start_time or '').strip()
+    day = _event_date(s_time)
+    if not e_id or not day or not s_time:
+        return False
+    current = (live_starts or {}).get((e_id, day))
+    if not current:
+        return False
+    return s_time not in current
+
 import json
 import os
 import re
@@ -296,6 +323,10 @@ def process_events(input_path='data/events_10d.json', output_path='data/event-ch
                 q_obj['playersByChoice'][norm_a] = []
             q_obj['playersByChoice'][norm_a].append(display_name)
 
+    # Snapshot current CourtReserve occurrences before cache preservation.
+    # A moved session (same event, same date, new start) must not be revived from the old start.
+    live_starts_by_event_date = collect_live_starts(events_by_id)
+
     # 1. Preserve recent & upcoming sessions (7-day retention) from existing cache
     if output_path:
         # If output_path does not exist locally, fetch from Cloudflare KV
@@ -323,6 +354,9 @@ def process_events(input_path='data/events_10d.json', output_path='data/event-ch
                             e_time = s.get('endTime') or s_time
                             if e_time and e_time >= cutoff_iso:
                                 s_key = f"{prev_id}_{s_time}"
+                                if is_rescheduled_stale_session(prev_id, s_time, live_starts_by_event_date):
+                                    print(f"Dropping rescheduled stale session {s_key}; live starts: {sorted(live_starts_by_event_date.get((str(prev_id), _event_date(s_time)), []))}")
+                                    continue
                                 if s_key not in events_by_id:
                                     events_by_id[s_key] = {
                                         'eventId': prev_id,
